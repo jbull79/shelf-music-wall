@@ -48,12 +48,13 @@ pub enum FoldId {
     Logs,
     Repair,
     Updates,
+    About,
 }
 
 impl FoldId {
     // Appearance's ten folds and Dev's rest spike became five (the owner, 2026-10-28); Search and
     // Podcasts moved to Library
-    pub const ALL: [FoldId; 21] = [
+    pub const ALL: [FoldId; 22] = [
         FoldId::Spines,
         FoldId::Shelf,
         FoldId::Opening,
@@ -76,6 +77,7 @@ impl FoldId {
         FoldId::Logs,
         FoldId::Repair,
         FoldId::Updates,
+        FoldId::About,
     ];
 
     /// The fold's own test id (its box).
@@ -102,6 +104,7 @@ impl FoldId {
             FoldId::Logs => "logs",
             FoldId::Repair => "fold-repair-library",
             FoldId::Updates => "fold-updates",
+            FoldId::About => "fold-about",
         }
     }
 
@@ -137,6 +140,7 @@ impl FoldId {
             FoldId::Logs => "Recent errors",
             FoldId::Repair => "Missing albums",
             FoldId::Updates => "Updates",
+            FoldId::About => "About Shelf",
         }
     }
 
@@ -144,6 +148,21 @@ impl FoldId {
     pub fn default_open(self) -> bool {
         matches!(self, FoldId::Storage | FoldId::Ripping | FoldId::LibraryCheck)
     }
+}
+
+/// Where people can find Shelf, and where they can buy its maker a coffee: each a QR code to
+/// scan with a phone (the wall has no browser), its address written under it.
+pub const ABOUT_REPO: &str = "https://github.com/jbull79/shelf-music-wall";
+pub const ABOUT_COFFEE: &str = "https://buymeacoffee.com/joewbull";
+
+fn about_body() -> Vec<Item> {
+    let mut v = vec![Item::Set(SetItem::Para { text: "Scan with a phone camera.".into(), testid: None, look: ParaLook::Plain })];
+    for (sub, url, testid, first) in [("Shelf's code", ABOUT_REPO, "about-repo-url", true), ("Buy me a coffee", ABOUT_COFFEE, "about-coffee-url", false)] {
+        v.push(Item::Set(SetItem::Sub { text: sub.into(), first }));
+        v.push(Item::Set(SetItem::Qr { url: url.into(), size: 220.0 }));
+        v.push(Item::Set(SetItem::Para { text: url.trim_start_matches("https://").into(), testid: Some(testid), look: ParaLook::Small }));
+    }
+    v
 }
 
 /// A test id made at run time, kept for the life of the wall (there are a bounded few).
@@ -702,7 +721,7 @@ impl Settings {
             ("Appearance", "group-appearance", &FoldId::ALL[0..5]),
             ("Library", "group-library", &FoldId::ALL[5..12]),
             ("Devices", "group-devices", &FoldId::ALL[12..17]),
-            ("Maintenance", "group-maintenance", &FoldId::ALL[17..21]),
+            ("Maintenance", "group-maintenance", &FoldId::ALL[17..22]),
         ];
         for (i, (title, testid, folds)) in groups.into_iter().enumerate() {
             out.push(Item::Set(SetItem::Group { title, testid, first: i == 0 }));
@@ -826,6 +845,7 @@ impl Settings {
             FoldId::Logs => self.logs.items(),
             FoldId::Repair => self.repair.as_ref().map(|r| r.items()).unwrap_or_default(),
             FoldId::Updates => self.updates_body(shelf),
+            FoldId::About => about_body(),
         }
     }
 
@@ -2876,5 +2896,23 @@ mod tests {
         assert_eq!(close.x - power.right(), 12.0);
         assert_eq!(power.x - restart.right(), 12.0);
         assert_eq!(restart.y, close.y);
+    }
+
+    #[test]
+    fn about_shelf_ends_maintenance_and_opens_to_the_repo_and_coffee_qr_codes() {
+        let mut s = opened();
+        assert_eq!(FoldId::ALL.last(), Some(&FoldId::About), "the last fold, in Maintenance");
+        assert_eq!(FoldId::About.testid(), "fold-about");
+        assert_eq!(FoldId::About.title(), "About Shelf");
+        let qrs = |s: &Settings| sets(s).into_iter().filter_map(|i| if let SetItem::Qr { url, size } = i { Some((url, size)) } else { None }).collect::<Vec<_>>();
+        assert!(sets(&s).iter().any(|i| matches!(i, SetItem::Fold { testid: "fold-about", open: false, .. })), "shown, closed");
+        assert!(qrs(&s).is_empty());
+        s.tap(SetTap::Fold(FoldId::About));
+        assert_eq!(qrs(&s), vec![("https://github.com/jbull79/shelf-music-wall".to_string(), 220.0), ("https://buymeacoffee.com/joewbull".to_string(), 220.0)]);
+        let paras: Vec<(String, Option<&str>)> = sets(&s).into_iter().filter_map(|i| if let SetItem::Para { text, testid, .. } = i { Some((text, testid)) } else { None }).collect();
+        assert!(paras.contains(&("github.com/jbull79/shelf-music-wall".into(), Some("about-repo-url"))));
+        assert!(paras.contains(&("buymeacoffee.com/joewbull".into(), Some("about-coffee-url"))));
+        s.tap(SetTap::Fold(FoldId::About));
+        assert!(qrs(&s).is_empty(), "a second tap closes it");
     }
 }
