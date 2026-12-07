@@ -1,5 +1,7 @@
 # Shelf
 
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/joewbull)
+
 A music wall for the home. Shelf is a Raspberry Pi behind a long touch panel. It shows your albums
 as spines on a shelf, plays them to the Pi's own speakers, a Sonos or a Bluetooth speaker, and can be
 driven from a phone. The music comes from your own library: a NAS share or a local disk. Shelf also
