@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Park the wall's pointer in the bottom-right corner, out of sight.
+
+The Edge is touch-only, and an arrow sits in the middle of the screen until a mouse moves
+(docs/XENEON-EDGE.md; first seen under the retired Chromium wall). The native wall hides its own
+pointer; this short-lived virtual mouse moves any arrow left into the corner -- the tip on the
+last pixel, the rest off the screen.
+
+--hold SECONDS keeps the virtual mouse alive and nudges it back into the corner twice a second
+for that long, so it lands whenever the wall's window appears: a single early move happens
+before there is a window to move over, and a late one leaves the arrow on the loading screen.
+"""
+import sys
+import time
+from evdev import UInput, ecodes as e
+
+hold = 0.0
+if "--hold" in sys.argv:
+    hold = float(sys.argv[sys.argv.index("--hold") + 1])
+
+ui = UInput({e.EV_REL: [e.REL_X, e.REL_Y], e.EV_KEY: [e.BTN_LEFT]}, name="shelf-park-cursor")
+time.sleep(0.5)                       # let the compositor pick the new device up
+
+
+def park():
+    # Step back a pixel first: at the corner a further push moves nothing, and a pointer that
+    # does not move sends no motion for the window to see.
+    ui.write(e.EV_REL, e.REL_X, -1)
+    ui.write(e.EV_REL, e.REL_Y, -1)
+    ui.syn()
+    for _ in range(40):               # far past any screen size, in steps that are not clamped
+        ui.write(e.EV_REL, e.REL_X, 200)
+        ui.write(e.EV_REL, e.REL_Y, 200)
+        ui.syn()
+        time.sleep(0.005)
+
+
+park()
+end = time.monotonic() + hold
+while time.monotonic() < end:
+    time.sleep(0.5)
+    park()
+time.sleep(0.5)
+ui.close()

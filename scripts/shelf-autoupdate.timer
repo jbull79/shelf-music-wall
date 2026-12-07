@@ -1,0 +1,22 @@
+# The overnight update: installs finished releases (vX.Y.Z) while nobody is listening.
+#
+# Installed and enabled by install.sh, but it does nothing until someone turns on
+# Settings -> Updates -> "Update automatically" on the wall: `shelf autoupdate` reads that setting,
+# and the time chosen there (default 04:30), and acts only within that half hour, only when nothing
+# is playing, and only when a newer release exists. A dev wall is simply left with it off and is
+# updated by hand, to any build (`shelf update main`, `shelf update sha-...`).
+#
+#   sudo cp scripts/shelf-autoupdate.{timer,service} /etc/systemd/system/
+#   sudo systemctl enable --now shelf-autoupdate.timer
+[Unit]
+Description=Check whether it is time for the overnight Shelf update
+
+[Timer]
+# Every half hour, on the hour and the half: the chosen time is a half-hour slot, and the check is
+# a couple of local HTTP requests. Not Persistent: a run missed while the Pi was off must not fire
+# at boot in the middle of the day.
+OnCalendar=*-*-* *:00,30:00
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

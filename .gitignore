@@ -1,0 +1,30 @@
+.superpowers/
+node_modules/
+.DS_Store
+# The sample music at the top (fixtures/library, fixtures/real-library), never the tests' own
+# fixtures: an unanchored `fixtures/` kept those out of git, and the tests only passed on the Mac
+# that had them (found when CI first ran the suites, 2026-10-25).
+/fixtures/
+data/
+# Holds the generated Navidrome password. Every variant of it -- backups taken before
+# switching music libraries included -- must stay out of the repository.
+docker/.env
+docker/.env.*
+e2e/test-results/
+packages/remote/dist/
+packages/bluetooth/dist/
+packages/mount/dist/
+*.tsbuildinfo
+
+# Scratch space for scripts/rollback-drill.sh
+.drill-work/
+.devswarm-temp/
+__pycache__/
+
+# hardware/edge-mount (CadQuery): generated models and the uv environment
+hardware/edge-mount/out/
+hardware/edge-mount/.venv/
+packages/server/dist/
+
+# codegraph index (generated; codegraph sync)
+.codegraph/

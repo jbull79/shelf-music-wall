@@ -1,0 +1,11 @@
+# Fired by shelf-display-off.path. Removes the request first (so it cannot loop), then switches
+# the screen off over its own control channel (DDC/CI power mode, VCP D6: 01 on, 04 off).
+# Not wlopm: cage does not offer wlr-output-power-management (found on shelf, 2026-10-07).
+# Needs i2c-dev loaded (/etc/modules-load.d/i2c-dev.conf) and runs as root for /dev/i2c-*.
+[Unit]
+Description=Turn the Shelf wall's display off
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /run/shelf/display-off.request
+ExecStart=/usr/bin/ddcutil --model "XENEON EDGE" --noverify setvcp d6 04

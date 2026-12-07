@@ -1,0 +1,91 @@
+{
+  "screen": {
+    "w": 1920,
+    "h": 1080
+  },
+  "status": "paused",
+  "title": "Rockin' Rocks",
+  "sub": "Powderfinger · Vulture Street",
+  "time": "0:00 / 3:04",
+  "destination": "🔈This screen",
+  "rects": {
+    "now-playing": {
+      "x": 0,
+      "y": 1006,
+      "w": 1920,
+      "h": 74
+    },
+    "scrub": {
+      "x": 0,
+      "y": 993,
+      "w": 1920,
+      "h": 30
+    },
+    "np-art": null,
+    "now-playing-title": {
+      "x": 40,
+      "y": 1031.5,
+      "w": 131.21875,
+      "h": 24
+    },
+    "now-playing-sub": {
+      "x": 193.21875,
+      "y": 1032,
+      "w": 243.5,
+      "h": 23
+    },
+    "np-time": {
+      "x": 462.71875,
+      "y": 1032.5,
+      "w": 86.078125,
+      "h": 22
+    },
+    "np-live": null,
+    "np-error": null,
+    "np-lyrics": {
+      "x": 1222.3125,
+      "y": 1016.5,
+      "w": 54,
+      "h": 54
+    },
+    "np-destination-button": {
+      "x": 1298.3125,
+      "y": 1021.5,
+      "w": 131.6875,
+      "h": 44
+    },
+    "np-mute": {
+      "x": 1452,
+      "y": 1016.5,
+      "w": 54,
+      "h": 54
+    },
+    "np-volume-bar": {
+      "x": 1520,
+      "y": 1028.5,
+      "w": 130,
+      "h": 30
+    },
+    "np-volume-note": null,
+    "transport-previous": {
+      "x": 1674,
+      "y": 1016.5,
+      "w": 54,
+      "h": 54
+    },
+    "skip-back": null,
+    "transport-pause": {
+      "x": 1750,
+      "y": 1016.5,
+      "w": 54,
+      "h": 54
+    },
+    "skip-forward": null,
+    "transport-next": {
+      "x": 1826,
+      "y": 1016.5,
+      "w": 54,
+      "h": 54
+    }
+  }
+}

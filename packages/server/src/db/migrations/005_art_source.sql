@@ -1,0 +1,12 @@
+-- How big the album's real artwork is, before we resize anything: the shorter side of the
+-- source image in pixels.
+--
+-- Without it nothing can tell a 130x130 sleeve from a 764x764 one, because the disk cache
+-- normalises both to the same file size. Measured across the live library: every album that
+-- has art at all is under 900px, and 34 of 39 are under 600 -- so "which albums need better
+-- art" is the question the whole of P4a turns on, and it was unanswerable.
+--
+-- NULL means not yet measured, which is every existing row until the next art pass touches
+-- it. Treat NULL as unknown, never as bad: reading it as bad would propose re-fetching the
+-- entire library on first run.
+ALTER TABLE albums ADD COLUMN art_px INTEGER;

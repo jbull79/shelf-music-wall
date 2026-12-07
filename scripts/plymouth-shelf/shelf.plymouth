@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Shelf
+Description=The SHELF wordmark on black, matching the wall's own loading screen
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/shelf
+ScriptFile=/usr/share/plymouth/themes/shelf/shelf.script

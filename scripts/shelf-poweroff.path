@@ -1,0 +1,15 @@
+# Watches for the power-off sentinel the Shelf server drops when someone confirms "Power off"
+# on the wall. The server runs in an unprivileged container and cannot halt its host, so it
+# writes this file instead; this path-unit is the host side that actually powers down.
+#
+# The sentinel lives under /run (tmpfs, cleared every boot), so a file left behind by a crash
+# or an unclean shutdown cannot trigger a power-off on the next boot.
+[Unit]
+Description=Watch for a Shelf power-off request
+
+[Path]
+PathExists=/run/shelf/poweroff.request
+Unit=shelf-poweroff.service
+
+[Install]
+WantedBy=paths.target

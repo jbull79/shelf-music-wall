@@ -1,0 +1,16 @@
+{
+  "name": "@shelf/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "make-fixtures": "tsx make-fake-library.ts",
+    "test": "vitest run"
+  },
+  "dependencies": { "sharp": "^0.35.4" },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.2",
+    "vitest": "^4.1.11"
+  }
+}

@@ -1,0 +1,14 @@
+# Watches for the update request the Shelf server drops when someone confirms "Update now" in
+# Settings. The server runs in an unprivileged container and cannot update itself, so it writes
+# this file instead; shelf-update.service is the host side that pulls the new build.
+#
+# /run is tmpfs, so a request left behind by a crash cannot fire on the next boot.
+[Unit]
+Description=Watch for a Shelf update request
+
+[Path]
+PathExists=/run/shelf/update.request
+Unit=shelf-update.service
+
+[Install]
+WantedBy=paths.target

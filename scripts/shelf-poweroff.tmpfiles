@@ -1,0 +1,4 @@
+# Creates the directory the power-off sentinel lives in, recreated on every boot because /run
+# is tmpfs. Group-writable so the container (pi) can drop the sentinel; installed to
+# /etc/tmpfiles.d/shelf.conf by scripts/install.sh.
+d /run/shelf 0775 pi pi -

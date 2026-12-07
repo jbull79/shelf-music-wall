@@ -1,0 +1,11 @@
+-- Which colour the spine label has to be, per theme, as JSON:
+--   {"slice":"dark","palette":"light","jewel":"dark","vinyl":"light"}
+--
+-- Per theme because the label sits on a different surface in each: `slice` shows the cover's
+-- left edge, `jewel` adds a light plastic border, and the generated themes are a gradient of
+-- the whole cover. One value for all four would be wrong for exactly the albums this exists
+-- to fix -- the ones where white text vanished into pale sleeve art.
+--
+-- NULL means "not yet decided": the API treats it as "light", which is what the shelf did
+-- before this column existed, and the next art pass fills it in.
+ALTER TABLE albums ADD COLUMN label_colours TEXT;

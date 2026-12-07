@@ -1,0 +1,91 @@
+name: shelf
+
+services:
+  navidrome:
+    image: ${NAVIDROME_IMAGE}
+    restart: unless-stopped
+    environment:
+      ND_LOGLEVEL: info
+      # Shelf owns scan timing (see main.ts maybeScan); Navidrome must not scan on its own.
+      ND_SCANNER_SCANONSTARTUP: "false"
+      ND_SCANSCHEDULE: "0"
+      ND_SESSIONTIMEOUT: 24h
+      ND_BASEURL: ""
+      ND_ENABLETRANSCODINGCONFIG: "false"
+      ND_MUSICFOLDER: /music
+      # The Shelf owns playlist files: it reads them from the share itself and asks before using
+      # one (library/playlistFiles.ts). Navidrome importing them too would make each one twice.
+      ND_AUTOIMPORTPLAYLISTS: "false"
+      # Real file paths, not ones made up from the tags: the Library check reads disc folders
+      # and file names. Applies to players made from now on, which is why the server introduces
+      # itself as "shelf" (library/navidrome.ts).
+      ND_SUBSONIC_DEFAULTREPORTREALPATH: "true"
+      # Which files constitute one album: left at Navidrome's default, which is
+      # (album artist, album title) from the tags.
+      #
+      # ND_PID_ALBUM: folder was tried and reverted, and the honest reason is that neither
+      # setting helps much. Measured on this library, both against COMPLETE scans:
+      #
+      #   default (tags): 3996 albums, 3536 of them holding a single track
+      #   folder:         3705 albums, 3288 of them holding a single track
+      #
+      # There are only 583 distinct album titles behind those ~4000 rows. The collection is
+      # messy in two opposite directions at once -- some albums are one folder holding many
+      # artists with no ALBUMARTIST tag, but far more are one album spread across per-artist
+      # folders holding a single track each -- so grouping by tags shatters the first shape
+      # and grouping by folder shatters the second. Default wins on being the default.
+      #
+      # (An earlier comparison here claimed 503 vs 3705. That 503 was measured against a
+      # scan interrupted part-way by a VM restart, so it was not a comparison at all.)
+      #
+      # The fix belongs in our catalog, not in the index -- see P5 Task 39.
+      # Provisions the admin account on first boot so no human signup step is needed.
+      ND_DEVAUTOCREATEADMINPASSWORD: ${NAVIDROME_PASSWORD:?set NAVIDROME_PASSWORD in docker/.env}
+    volumes:
+      - navidrome-data:/data
+      - ${SHELF_MUSIC_DIR:-../fixtures/library}:/music:ro
+    ports:
+      - "4533:4533"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4533/ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  shelf-server:
+    build:
+      context: ..
+      dockerfile: packages/server/Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      navidrome:
+        condition: service_healthy
+    environment:
+      SHELF_PORT: "8080"
+      SHELF_DB_PATH: /data/shelf.db
+      SHELF_ART_PATH: /data/art
+      # Read-only, and only ever read: the prober lists it to tell "the share dropped" apart
+      # from "the music was deleted", which the sync cannot otherwise distinguish.
+      SHELF_MUSIC_PATH: /music
+      NAVIDROME_URL: http://navidrome:4533
+      # Where a speaker fetches our audio from. It cannot be guessed from inside a container:
+      # every address this process can see belongs to a Docker bridge, which is unreachable
+      # from a Sonos on the LAN. Unset means Sonos destinations are simply not offered.
+      SHELF_MEDIA_BASE_URL: ${SHELF_MEDIA_BASE_URL:-}
+      # Lyrics in the playing bar (optional; docs/lyrics.md). 0 turns the feature off entirely.
+      SHELF_LYRICS: ${SHELF_LYRICS:-1}
+      NAVIDROME_USER: ${NAVIDROME_USER:-admin}
+      NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:?set NAVIDROME_PASSWORD in docker/.env}
+    volumes:
+      - shelf-data:/data
+      - ${SHELF_MUSIC_DIR:-../fixtures/library}:/music:ro
+    ports:
+      - "8080:8080"
+      - "8081:8081"    # companion (paired remote control + Sonos media) -- see P8 Tasks 56, 61
+
+volumes:
+  navidrome-data:
+  shelf-data:

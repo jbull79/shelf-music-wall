@@ -1,0 +1,11 @@
+# Checks the wall's heartbeat every minute (scripts/shelf-wall-watchdog.sh).
+[Unit]
+Description=Check the wall is still answering
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

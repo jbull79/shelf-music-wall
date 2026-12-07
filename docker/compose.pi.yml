@@ -1,0 +1,317 @@
+# Raspberry Pi overrides. NOT used on the development Mac.
+#
+#   ./scripts/dev-up.sh                      -- Mac: compose.yml + compose.dev.yml
+#   docker compose -f compose.yml -f compose.pi.yml up -d   -- Pi
+#
+# ---------------------------------------------------------------------------------------
+# The mount sidecar lives here and only here, and this is why.
+#
+# `shelf-mount` performs real CIFS mounts, which needs CAP_SYS_ADMIN, an AppArmor exception,
+# and the `cifs` kernel module present on the host. None of that is available -- or wanted --
+# on the development Mac: colima's VM has no cifs module, and granting SYS_ADMIN to a container
+# on a laptop to test a feature is a bad trade. So the sidecar is written, unit-tested (25
+# tests over its argument building, validation and credential handling) and left out of the
+# Mac stack entirely.
+#
+# The consequence, stated so nobody is surprised: **on the Mac, shares cannot be added.**
+# `GET /api/storage/sources` reports `canAddShares: false` and the settings panel says so
+# rather than offering a button that cannot work. The local source still works, because the
+# music reaches the container through an ordinary bind mount.
+#
+# Before this runs on a Pi:
+#   1. `sudo modprobe cifs` and make it persistent (`/etc/modules-load.d/`).
+#   2. Confirm `mount.cifs` exists in the sidecar image (cifs-utils).
+#   3. Prepare /mnt/library, which is the whole music tree as the containers see it:
+#
+#        sudo mkdir -p /mnt/library/local /mnt/library/nas
+#        sudo mount --bind -o ro "$SHELF_MUSIC_DIR" /mnt/library/local
+#        sudo mount --bind /mnt/library/nas /mnt/library/nas
+#        sudo mount --make-rshared /mnt/library/nas
+#
+#      Persist this in /etc/fstab so it survives a reboot (done on shelf 2026-09-04); `/` is
+#      already `shared` on a systemd host, so the sidecar's mounts propagate without the rshared
+#      line being made persistent too.
+#
+#      **The source stays read/write; only the view is read-only.** That bind gives one
+#      directory two permissions: music is added by writing to $SHELF_MUSIC_DIR directly --
+#      which is where CD ripping will land -- while the containers only ever see
+#      /mnt/library/local, which is ro, so Shelf can never write to the collection.
+#
+#      On the real Pi, keep both halves of that split and leave room for ripping. Do NOT mount
+#      the NVMe straight onto /mnt/library/local: that makes the only copy read-only and leaves
+#      nowhere to rip to. Mount the disk rw and bind only the finished-music folder ro:
+#
+#        UUID=<nvme>       /srv/shelf          ext4  defaults,noatime,nofail  0  2
+#        /srv/shelf/music  /mnt/library/local  none  bind,ro,nofail           0  0
+#
+#      then point SHELF_MUSIC_DIR at /srv/shelf/music. /srv/shelf/rip is the ripping staging
+#      area and is a SIBLING of music/, never a child -- anything under music/ gets scanned, and
+#      a half-written FLAC must never be. One filesystem, so publishing a rip is an atomic
+#      rename. See docs/superpowers/plans/2026-09-04-shelf-p9-ripping.md.
+#
+#      **Why the tree is composed on the host rather than in the containers.** Navidrome scans
+#      exactly one folder, so two sources have to nest. They cannot nest in the container: the
+#      Navidrome image declares /music as a VOLUME, and Docker cannot create a mountpoint
+#      inside a declared volume -- the container dies at init with "read-only file system".
+#      So the host arranges local and nas side by side, and every container mounts /mnt/library
+#      at /music as a single read-only bind.
+#
+#      **And why the sidecar does not simply mount inside the music folder**, which would need
+#      no /mnt/library at all: it would require giving the one container with CAP_SYS_ADMIN
+#      write access to the music library, and would break outright if the music source were
+#      itself read-only. Two host mounts are the cheaper price.
+#
+#      Propagation only works across a **bind** mount, never a named volume -- Docker rejects
+#      `rshared` on one outright ("field BindOptions must not be specified"), which is how this
+#      was found. And the host path must itself be a shared mount, or a mount made inside the
+#      sidecar stays inside the sidecar and the other containers see an empty directory with
+#      no error anywhere. Both lines above are needed; the bind-to-itself exists so the second
+#      has a mount point to mark.
+#
+#      To survive a reboot, put the equivalent in /etc/fstab or a systemd unit.
+# ---------------------------------------------------------------------------------------
+
+# Every container logs into the Pi's journal, which keeps 10 days on disk
+# (scripts/journald-shelf.conf). The default json-file logs go when a container is recreated --
+# an update, a restart after a crash -- so the clue to what happened went with them (2026-10-11).
+# `docker logs` still reads them; `journalctl CONTAINER_NAME=shelf-shelf-server-1` does too, across
+# reboots.
+x-logging: &logging
+  driver: journald
+  options:
+    tag: "{{.Name}}"
+
+services:
+  navidrome:
+    logging: *logging
+    environment:
+      # The Pi reads over the network and from NVMe; scanning every five minutes is more
+      # churn than a wall display needs.
+      # Scanning is Shelf-owned now (see main.ts maybeScan): Shelf triggers a scan only when
+      # every source is mounted and non-empty, so a scan can never run against an empty mount
+      # and flag the whole library missing -- the restart bug of 2026-09-09. Navidrome must not
+      # scan on its own: no startup scan, no schedule.
+      ND_SCANNER_SCANONSTARTUP: "false"
+      ND_SCANSCHEDULE: "0"
+      # PURGEMISSING deliberately NOT "always". A scan must never hard-purge: Shelf's catalog is
+      # the system of record and never hard-deletes, and a purge throws away the recoverable
+      # "missing" state that readiness-gated scanning depends on. Removal stays a person's call.
+      ND_SCANNER_PURGEMISSING: never
+    # !override, not a plain list: compose *appends* volume lists across files rather than
+    # replacing them. Without this Navidrome gets /music read-only from compose.yml and then
+    # tries to create /music/local inside it, which fails with "read-only file system" and
+    # takes the whole stack down with it, since the server waits on Navidrome being healthy.
+    volumes: !override
+      - navidrome-data:/data
+      # One mount, at a path the image already has. local/ and nas/ are arranged on the host;
+      # rslave so shares the sidecar mounts appear here without this container being able to
+      # mount anything itself.
+      - /mnt/library:/music:rslave,ro
+    # Bound to loopback and nowhere else: the LAN reaches Navidrome only through
+    # shelf-server, which is what keeps its credentials off the network (spec §7.6).
+    # !override, not a plain list -- compose *appends* port lists across files exactly as it
+    # does volumes, so a bare [] leaves the base file's "4533:4533" published and the port
+    # wide open on the LAN.
+    #
+    # This was `[]` -- no port at all -- until shelf-server moved to host networking below.
+    # A host-network container has no service DNS, so it cannot reach `navidrome:4533`; it
+    # reaches 127.0.0.1:4533 instead. The security property is unchanged, and that is the
+    # point of writing the address rather than dropping the override: "127.0.0.1:4533:4533"
+    # publishes to the host's loopback only, so nothing on the LAN can connect. Never widen
+    # this to "4533:4533" -- that is the unauthenticated index back on the network.
+    ports: !override
+      - "127.0.0.1:4533:4533"
+
+  shelf-mount:
+    logging: *logging
+    # Pulled from GHCR when SHELF_MOUNT_IMAGE is set (see `shelf update`), built locally
+    # otherwise. The default keeps a from-source Pi working with no registry at all.
+    image: ${SHELF_MOUNT_IMAGE:-shelf-mount:pi}
+    build:
+      context: ..
+      dockerfile: packages/mount/Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE}
+    # The privilege that is the whole reason this is a separate container. The web server must
+    # never have it, and this process does nothing else.
+    # SYS_ADMIN is the one that permits mounting. The other two are mount.cifs's own needs,
+    # found by running it: it adjusts its capability set on startup and fails with "Unable to
+    # apply new capability set" without SETPCAP, and reads the credentials file it was handed
+    # as a process that has just dropped privileges, which wants DAC_READ_SEARCH.
+    cap_add: ["SYS_ADMIN", "SETPCAP", "DAC_READ_SEARCH"]
+    security_opt: ["apparmor:unconfined"]
+    # A share's connection to the NAS lives in the network of the process that mounted it. On
+    # Docker's bridge that network dies with the container, before the share is unmounted at a
+    # power-off, and the unmount then waited 90 s (shelf, 2026-10-28). On the host's network it
+    # outlives the container. Nothing listens here but the Unix socket below, so no port opens.
+    network_mode: host
+    volumes:
+      - shelf-mount-run:/run/shelf-mount
+      # The only writable music path in the whole stack, and only this container has it.
+      # rshared, so mounts made in here reach the host and from there the other containers.
+      - /mnt/library/nas:/mnt/shelf:rshared
+    restart: unless-stopped
+
+  shelf-bluetooth:
+    logging: *logging
+    # Pulled from GHCR when SHELF_BLUETOOTH_IMAGE is set (see `shelf update`), built locally otherwise.
+    image: ${SHELF_BLUETOOTH_IMAGE:-shelf-bluetooth:pi}
+    build:
+      context: ..
+      dockerfile: packages/bluetooth/Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE}
+    # Bluetooth control only. Starts as root just to create its socket and hand it to uid 1000, then
+    # drops to uid 1000 before touching D-Bus: BlueZ calls are made as uid 1000, never root (BlueZ's
+    # default policy allows any user). It gets the host's system bus socket and its own socket
+    # volume -- not the shared shelf-mount-run -- and nothing else: no ports, a read-only root fs,
+    # only the three capabilities the drop needs, and no way to gain more.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    volumes:
+      - shelf-bt-run:/run/shelf-bt
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+    environment:
+      SHELF_BLUETOOTH_SOCKET: /run/shelf-bt/bluetooth.sock
+    restart: unless-stopped
+
+  shelf-network:
+    logging: *logging
+    # Pulled from GHCR when SHELF_NETWORK_IMAGE is set (see `shelf update`), built locally otherwise.
+    image: ${SHELF_NETWORK_IMAGE:-shelf-network:pi}
+    build:
+      context: ..
+      dockerfile: packages/network/Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE}
+    # Settings -> Network: Wi-Fi and Tailscale. Shaped like shelf-bluetooth: root only to create its
+    # socket for uid 1000, then uid 1000 for everything else. NetworkManager lets that user make
+    # changes through a polkit rule, tailscaled through its operator setting (both scripts/install.sh).
+    # It gets the host's system bus, tailscaled's socket, its own socket volume and the one host
+    # folder the Wi-Fi-off-while-cabled setting lives in (the host's dispatcher reads it there) --
+    # and nothing else: no ports, a read-only root fs, only the three capabilities the drop needs.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    volumes:
+      - shelf-net-run:/run/shelf-net
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      # The directory, not the socket: tailscaled makes the socket afresh each start. systemd makes
+      # the directory afresh too when tailscaled restarts, and this bind keeps the old one, so the
+      # helper exits once a socket that worked stops answering and the restart below remounts it
+      # (packages/network/src/stale.ts). Missing (no Tailscale) is fine: the fold says not available.
+      - /var/run/tailscale:/var/run/tailscale
+      - /var/lib/shelf-network:/var/lib/shelf-network
+    environment:
+      SHELF_NETWORK_SOCKET: /run/shelf-net/network.sock
+    restart: unless-stopped
+
+  shelf-server:
+    logging: *logging
+    # Tagged apart from the dev image: the two build different targets from the same service,
+    # and sharing a tag means whichever built last is what runs. See compose.dev.yml.
+    #
+    # Overridden to a GHCR reference by `shelf update`, which is how the Pi stops compiling.
+    # The local default is deliberate: a Pi with no registry access still builds from source.
+    image: ${SHELF_SERVER_IMAGE:-shelf-server:pi}
+    #
+    # Host networking, and the reason is discovery.
+    #
+    # Finding a Sonos is SSDP: a UDP M-SEARCH to the multicast group 239.255.255.250. That does
+    # not cross a Docker bridge. Measured on shelf, not assumed -- the same search run on
+    # the host found the speaker at 192.168.1.33 and found nothing at all from inside the
+    # container, which is why the destinations list showed only the wall.
+    #
+    # What this changes, so nobody is surprised:
+    #   - There is no service DNS. `navidrome:4533` does not resolve; the URL below is loopback,
+    #     and Navidrome publishes to the host's loopback only (see its ports override above).
+    #   - Published ports are meaningless and are removed. The server binds on the host itself,
+    #     so "loopback-only" cannot be a `127.0.0.1:8080:8080` publish -- it is an app bind.
+    #     SHELF_KIOSK_HOST below puts the kiosk (admin) surface on 127.0.0.1:8080, which only
+    #     the Pi's own wall reaches. The companion surface stays on 0.0.0.0:8081: the
+    #     paired remote control and the Sonos media route are the whole LAN exposure (P8 Phase 2,
+    #     docs/superpowers/plans/2026-09-22-shelf-p8-phase2-loopback.md).
+    #   - The container shares the host's network namespace but nothing else. It is not
+    #     privileged, and this grants it no filesystem or process access it did not have.
+    network_mode: host
+    ports: !override []
+    environment:
+      SHELF_MOUNT_SOCKET: /run/shelf-mount/mount.sock
+      SHELF_BLUETOOTH_SOCKET: /run/shelf-bt/bluetooth.sock
+      SHELF_NETWORK_SOCKET: /run/shelf-net/network.sock
+      # Host networking (above): the interfaces and routes this container sees are the Pi's own, so
+      # the address speakers fetch from is worked out from the live default route (net/mediaBase.ts).
+      SHELF_HOST_NETWORK: "1"
+      # Real outputs from PipeWire, through its pulse socket below.
+      SHELF_AUDIO_DEVICES: pactl
+      PULSE_SERVER: unix:/run/pulse/native
+      # Take the admin (kiosk) surface off the LAN -- an app bind, see the host-networking note.
+      # The address Sonos fetches /media from, and the pairing QR names, follows the live link
+      # (SHELF_HOST_NETWORK above). SHELF_MEDIA_BASE_URL in docker/.env still wins, but is only for
+      # odd networks: it pins one address, so pulling the cable would strand a playing Sonos.
+      #
+      # Overridable ONLY so the shelf test box can keep LAN admin access during development
+      # (SHELF_KIOSK_HOST=0.0.0.0 in its docker/.env). A real appliance must never set it.
+      # TEMPORARY EXCEPTION, 2026-09-23: remove shelf's override before the project closes —
+      # tracked in docs/superpowers/plans/2026-09-02-shelf-p8-security.md (Phase 2).
+      SHELF_KIOSK_HOST: "${SHELF_KIOSK_HOST:-127.0.0.1}"
+      # Same exception, same tracking (2026-09-25): shelf sets SHELF_PAIRING_FROM_LAN=1 so
+      # Settings > Devices can show the pairing QR from a Mac. Off unless exactly "1".
+      SHELF_PAIRING_FROM_LAN: "${SHELF_PAIRING_FROM_LAN:-0}"
+      # No service DNS on the host network; Navidrome is on the host's loopback.
+      NAVIDROME_URL: http://127.0.0.1:4533
+      # The sidecar mounts at /mnt/shelf/<id>; this container sees the same mount here,
+      # because the two arrange their volumes differently. Probing the sidecar's path from
+      # here reported a working share as degraded with an ENOENT.
+      SHELF_NAS_PATH: /music/nas
+      # The wall holds its startup screen at least this long on boot, so the index comes up and
+      # the first sync settles before anyone can touch a stale shelf. Dev has no floor; this is
+      # the appliance's deliberate beat. It never blocks longer than SHELF_WARMUP_MAX_MS.
+      SHELF_WARMUP_MIN_MS: "20000"
+      # Where the power-off sentinel is dropped. A host path-unit (scripts/shelf-poweroff.path)
+      # watches this and halts the Pi; the container stays unprivileged and never calls poweroff.
+      SHELF_POWEROFF_PATH: /run/shelf/poweroff.request
+      # Settings -> Restart drops this; scripts/shelf-reboot.path restarts the Pi.
+      SHELF_REBOOT_PATH: /run/shelf/reboot.request
+      # Settings -> Updates -> "Update now" drops this; scripts/shelf-update.path runs the update on
+      # the host and writes update.status beside it for the button to report.
+      SHELF_UPDATE_PATH: /run/shelf/update.request
+      # The resting wall asks the host to turn its own display off/on here (scripts/shelf-display-*).
+      SHELF_DISPLAY_REQUEST_DIR: /run/shelf
+    volumes: !override
+      - shelf-data:/data
+      - shelf-mount-run:/run/shelf-mount
+      # The Bluetooth helper's socket, on a volume only it and this container share.
+      - shelf-bt-run:/run/shelf-bt
+      # The network helper's socket, likewise.
+      - shelf-net-run:/run/shelf-net
+      # A host bind (not a named volume) so the host's path-unit can see the sentinel. /run/shelf
+      # is tmpfs created each boot by tmpfiles, so a stale request never powers off on reboot.
+      - /run/shelf:/run/shelf
+      # Read-only, and rslave: the server sees NAS shares appear but can never mount one.
+      # Mounting is the sidecar's job alone, which is the point of the separation.
+      - /mnt/library:/music:rslave,ro
+      # pi's PipeWire session (uid 1000, lingering) -- the server runs as node, uid 1000, so the
+      # socket's owner-only permissions let it in. The local sink and the meters use it.
+      # Only the pulse directory, never /run/user or /run/user/1000: those hold pi's systemd user
+      # bus (/run/user/1000/bus), and a container that can reach it can start user units -- code
+      # execution on the host as pi, who has passwordless sudo.
+      # create_host_path off: Docker would otherwise create a missing source root-owned before
+      # PipeWire starts, and the session could never use it. The boot race this leaves (Docker up
+      # before pi's lingering session) is closed on the host: install.sh orders docker.service
+      # after user@1000.service (docs/PI-SETUP.md §6).
+      - type: bind
+        source: /run/user/1000/pulse
+        target: /run/pulse
+        bind: { create_host_path: false }
+    depends_on:
+      navidrome:
+        condition: service_healthy
+
+volumes:
+  shelf-mount-run:
+  shelf-bt-run:
+  shelf-net-run:

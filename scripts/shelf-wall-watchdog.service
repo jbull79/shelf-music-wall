@@ -1,0 +1,8 @@
+# The unit behind shelf-wall-watchdog.timer: see scripts/shelf-wall-watchdog.sh.
+[Unit]
+Description=Restart the wall if it has stopped answering
+After=shelf-wall-rs.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/shelf-wall-watchdog

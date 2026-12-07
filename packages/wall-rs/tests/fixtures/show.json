@@ -1,0 +1,137 @@
+{
+"show": {
+"id": 1,
+"title": "Parenting Hell with Rob Beckett and Josh Widdicombe",
+"author": "Keep It Light Media / Spotify Studios",
+"artHash": "9cd5eb30b46c727d",
+"newCount": 9,
+"feedUrl": "https://feeds.megaphone.fm/GLT9881106244",
+"formerFeedUrls": [
+"http://feeds.megaphone.fm/GLT9881106244"
+],
+"lastRefreshedAt": "2026-10-18T11:11:55.220Z",
+"lastError": null
+},
+"episodes": [
+{
+"id": 223034,
+"title": "S13 EP26: Matt Willis",
+"publishedAt": "2026-10-16T00:00:00.000Z",
+"durationS": 3758,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 223035,
+"title": "S13 EP25: Josh locks himself out and has to sleep in the car...",
+"publishedAt": "2026-10-12T23:57:00.000Z",
+"durationS": 3016,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 221456,
+"title": "\u26bd El Sackio and the Man City Transfer Draft  Punishment\u26bd",
+"publishedAt": "2026-10-12T18:00:00.000Z",
+"durationS": 3434,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 147436,
+"title": "S13 EP24: I Just Can't See It Happening",
+"publishedAt": "2026-10-08T23:45:00.000Z",
+"durationS": 2919,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 108212,
+"title": "S13 EP23: Great British Banter",
+"publishedAt": "2026-10-05T23:17:00.000Z",
+"durationS": 2731,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 103673,
+"title": "\u26bd Is Pep Guardiola actually a bad manager?  \u26bd",
+"publishedAt": "2026-10-05T16:55:00.000Z",
+"durationS": 2947,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 66638,
+"title": "S13 EP22: Nina Conti",
+"publishedAt": "2026-10-02T04:30:00.000Z",
+"durationS": 3268,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 32390,
+"title": "S13 EP21: Sneaky Sasquatch",
+"publishedAt": "2026-09-29T00:15:00.000Z",
+"durationS": 3373,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 29266,
+"title": "\u26bd The Worst Thing To Happen To Football (The Nations League)  \u26bd",
+"publishedAt": "2026-09-28T17:43:00.000Z",
+"durationS": 3337,
+"positionS": 0,
+"played": false,
+"isNew": true,
+"unavailable": false
+},
+{
+"id": 1,
+"title": "S13 EP20: A Couple of Vanilla Dudes",
+"publishedAt": "2026-09-25T01:30:00.000Z",
+"durationS": 2822,
+"positionS": 41.397504,
+"played": false,
+"isNew": false,
+"unavailable": false
+},
+{
+"id": 2,
+"title": "S13 EP19: It's Exhausting Having an Opinion",
+"publishedAt": "2026-09-22T01:15:00.000Z",
+"durationS": 2357,
+"positionS": 0,
+"played": false,
+"isNew": false,
+"unavailable": false
+},
+{
+"id": 3,
+"title": "\u26bd El Snapico: Jose Mourinho and the Real Madrid printer \u26bd",
+"publishedAt": "2026-09-21T21:00:00.000Z",
+"durationS": 3283,
+"positionS": 0,
+"played": false,
+"isNew": false,
+"unavailable": false
+}
+]
+}

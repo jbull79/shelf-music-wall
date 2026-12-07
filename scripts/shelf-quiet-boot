@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# A quiet start on the wall: no rainbow square, no Raspberry logos, no kernel or systemd lines in
+# the top left before the Shelf splash (the owner saw them, 2026-10-27). Run by scripts/install.sh step 8e.
+#
+#   cmdline.txt  the console moves from the screen (tty1) to tty3, plus quiet splash loglevel=3
+#                logo.nologo vt.global_cursor_default=0 plymouth.ignore-serial-consoles (splash = the
+#                Shelf logo from Plymouth, scripts/plymouth-shelf), and every console colour black
+#                (vt.default_red/grn/blu): what still reaches the screen for a moment at a reboot
+#                is drawn black on black (the owner, 2026-10-28). A text console at the Pi is invisible
+#                too, so a person reaches it over ssh.
+#   config.txt   disable_splash=1
+#
+# Nothing is lost: everything still reaches the journal, and `sudo dmesg` / `journalctl -b` read
+# it. A mistake in cmdline.txt stops a Pi booting, so each file is kept once as <name>.shelf-bak
+# (put it back from any machine that can read the SD card's boot partition), an empty or odd
+# cmdline.txt is refused, and a file already right is not touched.
+#
+#   shelf-quiet-boot           make both edits (root; BOOT= points elsewhere, for the tests)
+#   shelf-quiet-boot --check   exit 0 if both are already made, 1 if not; changes nothing
+set -euo pipefail
+
+BLACK="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
+QUIET_ARGS="quiet splash loglevel=3 logo.nologo vt.global_cursor_default=0 plymouth.ignore-serial-consoles vt.default_red=$BLACK vt.default_grn=$BLACK vt.default_blu=$BLACK"
+
+# One line in, one line out: the screen console becomes tty3 (added if there was none), any of our
+# key=value words already there (loglevel=7, say) takes our value where it stands, our other words are added at the end if missing, and every other word
+# stays where it was -- so a line already quiet in another order is left exactly as it is.
+quiet_cmdline() {
+  tr -d '\r' | tr '\n' ' ' | awk -v add="$QUIET_ARGS" '{
+    out = ""; tty = 0; n = split(add, want, " ")
+    for (j = 1; j <= n; j++) if ((e = index(want[j], "=")) > 0) ours[substr(want[j], 1, e)] = want[j]
+    for (i = 1; i <= NF; i++) {
+      w = $i
+      if (w ~ /^console=tty[0-9]+$/) { if (!tty) { out = out " console=tty3"; tty = 1 }; continue }
+      if ((e = index(w, "=")) > 0 && (substr(w, 1, e) in ours)) w = ours[substr(w, 1, e)]
+      if (w in seen) continue
+      seen[w] = 1; out = out " " w
+    }
+    if (!tty) out = out " console=tty3"
+    for (j = 1; j <= n; j++) if (!(want[j] in seen)) out = out " " want[j]
+    print substr(out, 2)
+  }'
+}
+
+# disable_splash=1: an existing disable_splash line is set in place; otherwise it is added under
+# its own [all], so a [cm4] or [pi5] section above cannot swallow it.
+quiet_config() {
+  tr -d '\r' | awk '
+    /^disable_splash=/ { if (!done) print "disable_splash=1"; done = 1; next }
+    { print }
+    END { if (!done) { print "[all]"; print "disable_splash=1" } }'
+}
+
+main() {
+  local boot="${BOOT:-}" check=0
+  [ "${1:-}" = --check ] && check=1
+  if [ -z "$boot" ]; then
+    if [ -f /boot/firmware/cmdline.txt ]; then boot=/boot/firmware; else boot=/boot; fi
+  fi
+  local cmd="$boot/cmdline.txt" cfg="$boot/config.txt"
+  local cmd_now cmd_want cfg_now cfg_want
+  cmd_now="$(cat "$cmd" 2>/dev/null || true)"
+  if ! printf '%s' "$cmd_now" | grep -q 'root='; then
+    echo "shelf-quiet-boot: $cmd is missing or has no root= -- not touching it" >&2
+    return 2
+  fi
+  cmd_want="$(printf '%s\n' "$cmd_now" | quiet_cmdline)"
+  cfg_now="$(cat "$cfg" 2>/dev/null || true)"
+  cfg_want="$(printf '%s\n' "$cfg_now" | quiet_config)"
+
+  if [ "$cmd_now" = "$cmd_want" ] && [ "$cfg_now" = "$cfg_want" ]; then return 0; fi
+  [ "$check" -eq 1 ] && return 1
+
+  local f now want
+  for f in cmdline config; do
+    if [ "$f" = cmdline ]; then now="$cmd_now"; want="$cmd_want"; else now="$cfg_now"; want="$cfg_want"; fi
+    [ "$now" = "$want" ] && continue
+    [ -e "$boot/$f.txt.shelf-bak" ] || cp -p "$boot/$f.txt" "$boot/$f.txt.shelf-bak" 2>/dev/null || printf '%s\n' "$now" > "$boot/$f.txt.shelf-bak"
+    # written beside it and renamed over it, so a power cut leaves the old file or the new, never half
+    printf '%s\n' "$want" > "$boot/$f.txt.shelf-new"
+    mv "$boot/$f.txt.shelf-new" "$boot/$f.txt"
+  done
+  sync
+  echo "quiet start set in $boot (originals kept as *.shelf-bak); it shows from the next boot"
+}
+
+[ "${SHELF_QUIET_BOOT_SOURCED:-0}" = 1 ] || main "$@"

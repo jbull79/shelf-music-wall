@@ -1,0 +1,10 @@
+[
+  { "in": "José González", "out": "jose gonzalez" },
+  { "in": "Don't Look Back", "out": "dont look back" },
+  { "in": "Beethoven: Symphony No. 5", "out": "beethoven symphony no 5" },
+  { "in": "  The   Beatles ", "out": "the beatles" },
+  { "in": "AC/DC", "out": "ac dc" },
+  { "in": "Café del Mar", "out": "cafe del mar" },
+  { "in": "MĖTAL Ümlaut", "out": "metal umlaut" },
+  { "in": "Sigur Rós — ( )", "out": "sigur ros" }
+]

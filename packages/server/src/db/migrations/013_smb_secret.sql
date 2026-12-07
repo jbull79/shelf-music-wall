@@ -1,0 +1,11 @@
+-- A share's password, encrypted, so a mounted NAS can be brought back on boot without a person
+-- re-typing it. This deliberately reverses the original "no password is ever stored" stance
+-- (see storage/sources.ts) in exchange for auto-reconnect -- but the value here is never
+-- plaintext: it is an AES-256-GCM blob from storage/secretbox.ts, and the key that opens it
+-- lives in a separate 0600 file, not in this database. Null for a guest share, or any share
+-- added before this column existed.
+--
+-- Encryption at rest guards a *copied* database (a snapshot, a lifted card); it does not guard
+-- against root on the running Pi, who has the keyfile too. The guarantee that a leaked password
+-- can only read is the NAS account being read-only and our mount being ro -- not this column.
+ALTER TABLE sources ADD COLUMN smb_secret TEXT;

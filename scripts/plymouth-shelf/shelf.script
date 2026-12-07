@@ -1,0 +1,9 @@
+# The SHELF wordmark, centred and scaled to fit, on the wall's background colour.
+Window.SetBackgroundTopColor(0.039, 0.039, 0.047);
+Window.SetBackgroundBottomColor(0.039, 0.039, 0.047);
+image = Image("shelf-splash.png");
+scale = Math.Min(Window.GetWidth() / image.GetWidth(), Window.GetHeight() / image.GetHeight());
+image = image.Scale(image.GetWidth() * scale, image.GetHeight() * scale);
+sprite = Sprite(image);
+sprite.SetX(Window.GetX() + (Window.GetWidth() - image.GetWidth()) / 2);
+sprite.SetY(Window.GetY() + (Window.GetHeight() - image.GetHeight()) / 2);

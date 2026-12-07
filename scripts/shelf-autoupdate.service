@@ -1,0 +1,10 @@
+# The unit behind shelf-autoupdate.timer. See the timer for when it acts.
+[Unit]
+Description=Overnight Shelf update (finished releases only)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=pi
+ExecStart=/usr/local/bin/shelf autoupdate

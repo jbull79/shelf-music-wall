@@ -1,0 +1,10 @@
+# Fired by shelf-poweroff.path when the Shelf server drops /run/shelf/poweroff.request.
+# Removes the sentinel first (so it cannot loop if the shutdown is cancelled), then halts.
+# Runs as root with no User= because powering the machine off is the whole point.
+[Unit]
+Description=Power off the Shelf wall on request
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /run/shelf/poweroff.request
+ExecStart=/usr/bin/systemctl poweroff

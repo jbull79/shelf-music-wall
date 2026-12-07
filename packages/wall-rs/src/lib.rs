@@ -1,0 +1,43 @@
+//! The native Shelf wall. Each module is one piece of the design
+//! (docs/superpowers/specs/2026-10-16-rust-wall-design.md); `app` ties them together.
+
+pub mod config;
+pub mod geom;
+pub mod input;
+pub mod scroll;
+pub mod scene;
+pub mod gpu;
+pub mod text;
+pub mod server;
+pub mod art;
+pub mod field;
+pub mod keyboard;
+pub mod search;
+pub mod settings;
+pub mod shelf;
+pub mod app;
+pub mod automation;
+pub mod titles;
+pub mod data;
+pub mod detail;
+pub mod calls;
+pub mod layout;
+pub mod list;
+pub mod newest;
+pub mod open;
+pub mod cover;
+pub mod views;
+pub mod format;
+pub mod look;
+pub mod paint;
+pub mod anim;
+pub mod bar;
+pub mod lyrics;
+pub mod wall;
+pub mod overlays;
+pub mod panels;
+pub mod rest;
+pub mod ui;
+pub mod splash;
+pub mod chrome;
+pub mod crash;

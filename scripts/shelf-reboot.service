@@ -1,0 +1,8 @@
+# Fired by shelf-reboot.path. Removes the sentinel first (so it cannot loop), then restarts.
+[Unit]
+Description=Restart the Shelf wall on request
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /run/shelf/reboot.request
+ExecStart=/usr/bin/systemctl reboot

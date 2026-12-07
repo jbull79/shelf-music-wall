@@ -1,0 +1,12 @@
+# Watches for the resting wall's request to turn its display off (Settings > Dev > Screen off).
+# The server cannot reach the display from its container, so it drops this file; the service
+# below does the switching. Under /run, so nothing left behind survives a reboot.
+[Unit]
+Description=Watch for a Shelf display-off request
+
+[Path]
+PathExists=/run/shelf/display-off.request
+Unit=shelf-display-off.service
+
+[Install]
+WantedBy=paths.target

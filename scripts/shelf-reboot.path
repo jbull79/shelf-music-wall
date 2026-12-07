@@ -1,0 +1,12 @@
+# Watches for the restart sentinel the Shelf server drops when someone confirms "Restart" on the
+# wall. Like power-off: the unprivileged container cannot restart its host, so it writes this
+# file and this path-unit does the rest. Under /run, so nothing left behind survives a boot.
+[Unit]
+Description=Watch for a Shelf restart request
+
+[Path]
+PathExists=/run/shelf/reboot.request
+Unit=shelf-reboot.service
+
+[Install]
+WantedBy=paths.target

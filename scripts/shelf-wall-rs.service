@@ -1,0 +1,40 @@
+# The wall (packages/wall-rs) on the panel, in cage on tty1. Installed and enabled by
+# scripts/install.sh with @USER@/@HOME@ filled in, once `shelf update` has put the binary in place.
+# Conflicts with the retired Chromium kiosk (shelf-kiosk.service), so a Pi part-way through the
+# change never runs both. docs/RUST-WALL.md.
+[Unit]
+Description=Shelf wall (native, in cage)
+After=systemd-user-sessions.service network-online.target docker.service
+Wants=network-online.target
+Conflicts=getty@tty1.service shelf-kiosk.service
+# Never give up restarting: a crashed wall is back 3 s later.
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+PAMName=login
+TTYPath=/dev/tty1
+UtmpIdentifier=tty1
+UtmpMode=user
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=shelf-wall-rs
+# Dev only: shelf puts SHELF_WALL_ARGS=--automation-port 9223 here (the test port). Never on a
+# wall that is not a test box.
+Environment=SHELF_WALL_ARGS=
+EnvironmentFile=-@HOME@/.shelf/wall-rs.env
+ExecStartPre=-/usr/bin/plymouth quit --retain-splash
+ExecStart=/usr/bin/cage -s -- @HOME@/.shelf/bin/wall-rs --fullscreen $SHELF_WALL_ARGS
+ExecStartPost=-+/usr/local/bin/shelf-park-cursor --hold 20
+# However it stops (a crash, a kill, shelf wall web), a display the wall switched off for the night
+# comes back on: the same request the server makes, picked up by shelf-display-on.path where it is
+# installed (by hand for now: the display units are still the Xeneon Edge's). Harmless on a display
+# that is already on, or where nothing watches for it; '-' because /run/shelf exists only where
+# install.sh step 8 made it. Run as root (+) like the host units, though the directory is pi's.
+ExecStopPost=-+/usr/bin/touch /run/shelf/display-on.request
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=graphical.target

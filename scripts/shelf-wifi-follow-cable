@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# NetworkManager dispatcher: Wi-Fi off while the cable is connected, back on when it is pulled
+# (Settings -> Network, "Turn Wi-Fi off while the cable is connected"; spec goal 4).
+#
+# Installed by scripts/install.sh as /etc/NetworkManager/dispatcher.d/90-shelf-wifi-follow-cable.
+# It lives on the host, not in a container, because it must work with Shelf's containers down:
+# a cable pulled while the stack is stopped must still bring Wi-Fi back, or the Pi is unreachable.
+# The setting is one word in a file the network helper writes (absent = on, the default).
+#
+# NetworkManager runs this as root with the interface and the action: `<iface> up|down|...`.
+#
+# Level-triggered, not edge-triggered: on each event it looks at whether a cable is connected now
+# and sets the radio to match. NetworkManager remembers the radio across a reboot, so a Pi shut
+# down cabled and started without the cable would come up with Wi-Fi off and no cable event to
+# undo it -- the start-up `hostname` event and the first `connectivity-change` catch that case.
+# Pulling the cable brings Wi-Fi back on and NetworkManager reconnects the saved network itself.
+set -u
+
+SETTING="${SHELF_NETWORK_SETTING:-/var/lib/shelf-network/wifi-off-when-cabled}"
+
+# The setting: anything but "off" is on, so a missing or damaged file errs towards the default.
+setting() {
+  if [ "$(cat "$SETTING" 2>/dev/null | tr -d '[:space:]')" = "off" ]; then echo off; else echo on; fi
+}
+
+# A cable with a working link: an ethernet device NetworkManager has connected (an address, not
+# just a carrier -- a cable into a dead switch must not take Wi-Fi away).
+cable_up() {
+  nmcli -t -f TYPE,STATE device 2>/dev/null | grep -q '^ethernet:connected$'
+}
+
+# What the radio should be: decide <setting on|off> <cable yes|no> <action>. Prints off, on, or
+# nothing (leave it be). The setting off means Shelf keeps its hands off the radio altogether.
+decide() {
+  [ "$1" = on ] || return 0
+  case "$3" in
+    up|down|hostname|connectivity-change) if [ "$2" = yes ]; then echo off; else echo on; fi ;;
+  esac
+}
+
+main() {
+  local iface="${1:-}" action="${2:-}" cable=no want now
+  cable_up && cable=yes
+  want="$(decide "$(setting)" "$cable" "$action")"
+  [ -n "$want" ] || exit 0
+  now="$(nmcli radio wifi 2>/dev/null)"
+  # already so: say nothing, so the journal holds changes only
+  if [ "$want" = off ] && [ "$now" = disabled ]; then exit 0; fi
+  if [ "$want" = on ] && [ "$now" = enabled ]; then exit 0; fi
+  if [ "$want" = off ]; then
+    logger -t shelf-network "Wi-Fi off: the cable is connected (${iface:-?} ${action})"
+  else
+    logger -t shelf-network "Wi-Fi on: no cable connected (${iface:-?} ${action})"
+  fi
+  nmcli radio wifi "$want"
+}
+
+[ "${SHELF_DISPATCH_SOURCED:-0}" = 1 ] || main "$@"

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Typical &amp; Proper</title>
+    <itunes:author>A. Host</itunes:author>
+    <description><![CDATA[<p>A show about <b>things</b>.</p>]]></description>
+    <itunes:image href="https://img.example/show-3000.jpg"/>
+    <image><url>https://img.example/show-small.jpg</url></image>
+    <itunes:category text="Comedy"/>
+    <item>
+      <title>Episode Two</title>
+      <guid isPermaLink="false">ep-2</guid>
+      <pubDate>Tue, 22 Sep 2026 06:00:00 +0000</pubDate>
+      <itunes:duration>1:02:03</itunes:duration>
+      <enclosure url="https://cdn.example/ep2.mp3" length="123" type="audio/mpeg"/>
+      <description>Second.</description>
+    </item>
+    <item>
+      <title>Episode One</title>
+      <guid>ep-1</guid>
+      <pubDate>Mon, 21 Sep 2026 06:00:00 GMT</pubDate>
+      <itunes:duration>2710</itunes:duration>
+      <enclosure url="https://cdn.example/ep1.mp3" length="123" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,23 @@
+# The image is tagged apart from the Pi's on purpose.
+#
+# Both arrangements build the same service, so without distinct tags they share one image
+# name and whichever ran last wins. Switching between them then silently runs the other's
+# image: the dev overlay's `npm run dev` against a production build has no tsx, and the
+# container restart-loops on a bare exit 127 that names nothing. That happened.
+services:
+  shelf-server:
+    image: shelf-server:dev
+    # The same uid the production image runs as.
+    #
+    # The build stage runs as root, so a dev stack creates /data owned by root and the
+    # production image -- which runs as USER node -- then cannot write its own database.
+    # The symptom is SQLITE_READONLY from a background prober, several seconds after a
+    # perfectly normal-looking start, which points at nothing useful.
+    user: "1000:1000"
+    build:
+      target: build
+    command: ["npm", "--workspace", "@shelf/server", "run", "dev"]
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ../packages/server/src:/app/packages/server/src:ro

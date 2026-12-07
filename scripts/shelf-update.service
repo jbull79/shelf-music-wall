@@ -1,0 +1,12 @@
+# Fired by shelf-update.path when the wall asks for an update. `shelf update-from-wall` removes
+# the request first (so it cannot loop), runs `shelf update`, and writes what happened to
+# /run/shelf/update.status for the wall to show. As pi, like shelf-autoupdate: docker, not root.
+[Unit]
+Description=Update Shelf on request from the wall
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=pi
+ExecStart=/usr/local/bin/shelf update-from-wall
