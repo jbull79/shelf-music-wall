@@ -91,11 +91,10 @@ uses the fake library in `fixtures/library`, which `tools/make-fake-library.ts` 
 - [docs/DEV-VNC.md](docs/DEV-VNC.md): seeing the wall from the Mac (dev only).
 - [docs/library-problems.md](docs/library-problems.md): what the library check finds and fixes.
 - [docs/lyrics.md](docs/lyrics.md): lyrics sources.
-- `docs/superpowers/`: the design specs and plans behind each feature, dated.
 
 ## Licence
 
-Shelf's own code is a private project, and no licence is granted to use, copy or distribute it.
+Shelf's own code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use it, change it and share it for any noncommercial purpose: at home, for study, or in a charity, school or public body. Selling it, or using it in a business, needs the owner's permission. Anyone who passes it on must pass on the licence and its `Required Notice` line with it.
 
 ### Third-party licences
 
