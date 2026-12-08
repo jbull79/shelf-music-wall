@@ -620,11 +620,7 @@ fi
 step "Left for a person"
 # Stated every run, check or not. These are the steps that cannot be automated, and the way
 # they get forgotten is by being mentioned once at the end of an install nobody re-reads.
-if [ -f "$HOME_DIR/.docker/config.json" ] && grep -qs ghcr.io "$HOME_DIR/.docker/config.json"; then
-  ok "logged in to ghcr.io — 'shelf update' can pull builds"
-else
-  todo "docker login ghcr.io -u <github-username>   (a classic PAT with read:packages)"
-fi
+ok "the images are public: 'shelf update main' pulls the newest build, no login needed"
 wlan_mac="$(cat /sys/class/net/wlan0/address 2>/dev/null || echo unknown)"
 todo "On the router, reserve a fixed IP for the WiFi MAC ${wlan_mac} (wlan0) so the wall's"
 todo "  address never drifts. shelf.local is the stable name either way. A static IP baked into"
@@ -640,7 +636,7 @@ else
 
 Provisioned. If the docker group was added just now, log out and back in before:
 
-  shelf update      pull a build and start        (once logged in to ghcr.io)
+  shelf update main pull the newest build and start
   shelf up          start from locally built images
 
 NOTE

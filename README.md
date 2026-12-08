@@ -85,8 +85,8 @@ Navidrome indexes the music; Shelf talks to it over the Subsonic API and never w
 
 ```
 Mac:     edit → git push main
-GitHub:  CI tests on GitHub's runners; on green, the self-hosted Mac runner builds arm64 images
-         and pushes them to ghcr.io/jbull79/shelf-*
+GitHub:  CI tests, then builds arm64 images on GitHub's Arm runners and pushes them,
+         public, to ghcr.io/jbull79/shelf-music-wall-*
 Pi:      shelf update main   (or Settings → Maintenance → Update now)
 ```
 
@@ -100,7 +100,7 @@ From a blank card, follow [docs/PI-SETUP.md](docs/PI-SETUP.md). In short, flash 
 ```bash
 ./scripts/install.sh --check   # what it would do
 ./scripts/install.sh           # do it (idempotent; safe to re-run)
-shelf update                   # take the latest release
+shelf update main              # take the latest build (public images: no login needed)
 ```
 
 The screen itself is covered in [docs/XENEON-EDGE.md](docs/XENEON-EDGE.md).

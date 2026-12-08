@@ -89,7 +89,7 @@ case "${1:-}" in -p|--poweroff|down|stop|status|ps|logs|wall) ;; *) adopt_old_na
 # and leave whatever binary is there -- never fail an update over it.
 # WALL_CHANGED=1 when the binary on disk is now a different one (only then is the wall restarted).
 install_wall() {
-  local image="ghcr.io/$1/shelf-wall:$2" bin="$HOME/.shelf/bin/wall-rs" c err
+  local image="ghcr.io/$1/shelf-music-wall-wall:$2" bin="$HOME/.shelf/bin/wall-rs" c err
   if ! err="$(docker pull -q "$image" 2>&1 >/dev/null)"; then
     echo "shelf: no shelf-wall:$2 ($(printf '%s' "$err" | tail -n 1)); native wall left as it is" >&2
     return 0
@@ -247,7 +247,7 @@ case "$cmd" in
       fi
     fi
     # before anything moves: a build whose server could not open this wall's database goes no further
-    schema_guard "ghcr.io/${SHELF_GHCR_OWNER:-jbull79}/shelf-server:${tag}" || exit 1
+    schema_guard "ghcr.io/${SHELF_GHCR_OWNER:-jbull79}/shelf-music-wall-server:${tag}" || exit 1
     # and a copy of the library database, taken from the build running now: migrations only go
     # forwards, and stars, merges, corrections and pairings all live in that one file. The newest 10
     # are kept (shelf backups); shelf restore puts one back. No copy, no update.
@@ -272,10 +272,10 @@ case "$cmd" in
       fi
     fi
     owner="${SHELF_GHCR_OWNER:-jbull79}"
-    export SHELF_SERVER_IMAGE="ghcr.io/${owner}/shelf-server:${tag}"
-    export SHELF_MOUNT_IMAGE="ghcr.io/${owner}/shelf-mount:${tag}"
-    export SHELF_BLUETOOTH_IMAGE="ghcr.io/${owner}/shelf-bluetooth:${tag}"
-    export SHELF_NETWORK_IMAGE="ghcr.io/${owner}/shelf-network:${tag}"
+    export SHELF_SERVER_IMAGE="ghcr.io/${owner}/shelf-music-wall-server:${tag}"
+    export SHELF_MOUNT_IMAGE="ghcr.io/${owner}/shelf-music-wall-mount:${tag}"
+    export SHELF_BLUETOOTH_IMAGE="ghcr.io/${owner}/shelf-music-wall-bluetooth:${tag}"
+    export SHELF_NETWORK_IMAGE="ghcr.io/${owner}/shelf-music-wall-network:${tag}"
 
     echo "shelf: pulling ${tag}"
     pull_failed() {
@@ -291,7 +291,7 @@ case "$cmd" in
     if ! "${compose[@]}" pull shelf-bluetooth; then
       [ "${tag}" = "main" ] && pull_failed
       echo "shelf: no shelf-bluetooth:${tag}; using shelf-bluetooth:main" >&2
-      export SHELF_BLUETOOTH_IMAGE="ghcr.io/${owner}/shelf-bluetooth:main"
+      export SHELF_BLUETOOTH_IMAGE="ghcr.io/${owner}/shelf-music-wall-bluetooth:main"
       bt_fallback="main"
       "${compose[@]}" pull shelf-bluetooth || pull_failed
     fi
@@ -300,7 +300,7 @@ case "$cmd" in
     if ! "${compose[@]}" pull shelf-network; then
       [ "${tag}" = "main" ] && pull_failed
       echo "shelf: no shelf-network:${tag}; using shelf-network:main" >&2
-      export SHELF_NETWORK_IMAGE="ghcr.io/${owner}/shelf-network:main"
+      export SHELF_NETWORK_IMAGE="ghcr.io/${owner}/shelf-music-wall-network:main"
       net_fallback="main"
       "${compose[@]}" pull shelf-network || pull_failed
     fi

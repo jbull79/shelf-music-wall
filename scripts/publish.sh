@@ -64,7 +64,7 @@ fi
 # a push is both simpler and one moving part fewer.
 build() {
   local name="$1" dockerfile="$2"
-  local image="${REGISTRY}/shelf-${name}"
+  local image="${REGISTRY}/shelf-music-wall-${name}"
   echo "==> ${image}"
 
   local tags=() label
@@ -73,6 +73,7 @@ build() {
     --build-arg "NODE_IMAGE=${NODE_IMAGE}" \
     --build-arg "RUST_IMAGE=${RUST_IMAGE}" \
     --build-arg "SHELF_VERSION=${SHA}" \
+    --label "org.opencontainers.image.source=https://github.com/${OWNER}/shelf-music-wall" \
     -f "$dockerfile" \
     "${tags[@]}" \
     .

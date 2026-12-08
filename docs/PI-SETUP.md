@@ -56,15 +56,9 @@ playing music, and twice in one evening a deploy died with the connection part-w
 Builds now happen on an Apple Silicon Mac — arm64, the same architecture as the Pi, so it
 builds natively with no emulation — and the Pi pulls the result.
 
-**One-time, on the Pi.** The registry is private, so Docker has to be able to read it:
-
-```bash
-docker login ghcr.io -u <your-github-username>
-```
-
-The password is a GitHub personal access token with the `read:packages` scope, made at
-https://github.com/settings/tokens. Create it yourself and paste it at the prompt — it is a
-credential, so it should not travel through anything else.
+The images are public (`ghcr.io/jbull79/shelf-music-wall-*`), so nothing needs logging in to.
+They are built by this repo's own GitHub Actions on every push to main; `shelf update main` takes
+the newest.
 
 **Then, whenever there is a new build:**
 

@@ -1,0 +1,71 @@
+# Build the Pi's images and publish them, public, to ghcr.io/<owner>/shelf-music-wall-*.
+#
+# The tests run first; only a green build reaches the registry. The images are built on GitHub's
+# own arm64 runners (free for public repositories), so the build is native: the Pi is arm64 too.
+#
+# Nothing here deploys. A Pi takes a build with `shelf update main` (or a version tag).
+name: images
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/wall-rs
+      # the fake-library tool's tests make real audio files
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Native wall
+        working-directory: packages/wall-rs
+        run: cargo test --locked
+      - name: Shell scripts
+        run: for t in scripts/*.test.sh; do echo "== $t"; bash "$t"; done
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - name: Build and push
+        env:
+          SHELF_GHCR_OWNER: ${{ github.repository_owner }}
+          SHELF_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: ./scripts/publish.sh
+      - name: Say how to take it
+        run: |
+          label="${{ github.ref_type == 'tag' && github.ref_name || '' }}"
+          label="${label:-main}"
+          echo "### Built \`${label}\` (sha-$(git rev-parse --short HEAD))" >> "$GITHUB_STEP_SUMMARY"
+          echo '```bash' >> "$GITHUB_STEP_SUMMARY"
+          echo "shelf update ${label}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
