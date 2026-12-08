@@ -9,6 +9,19 @@ has radio stations, podcasts, playlists (its own, mood playlists it fills itself
 found on the share), Starred and a Top 20. A Library check finds problems in the library and, when
 asked, fixes the ones it is sure of on Shelf's side, never in your files ([docs/library-problems.md](docs/library-problems.md)).
 
+![The wall: albums as spines along a shelf](docs/media/1-wall.jpg)
+
+| Scrolling the shelf | Moving between shelves |
+|---|---|
+| ![A finger pushes and flings the albums along the shelf](docs/media/scroll.gif) | ![A swipe up moves from Albums to Recent, Playlists and Radio, and back](docs/media/shelves.gif) |
+
+| An album open to its cover | The rest screen while music plays |
+|---|---|
+| ![The Dark Side of the Moon opened to its cover among the spines](docs/media/2-album.jpg) | ![Now playing with the cover, the song and a level meter](docs/media/4-rest.jpg) |
+
+The clips above are cut down; [the full video](docs/media/scroll.mp4) is 29 seconds. All taken from
+the wall itself, on a real library.
+
 It is built to be an appliance:
 - It updates itself from the wall.
 - It holds a song when the NAS stops answering, rather than skipping through the album.
