@@ -40,6 +40,32 @@ It is built to be an appliance:
 target hardware is a Pi 5 with a HiFiBerry amp; see [docs/PANEL-OPTIONS.md](docs/PANEL-OPTIONS.md)
 for the panel search.
 
+## Hardware
+
+What runs Shelf today, and what it is being built for. Only the Pi, a screen and somewhere for the
+music to live are needed; everything else is optional.
+
+**Needed**
+
+| Part | Tested on | Notes |
+|---|---|---|
+| Raspberry Pi | **Pi 4** (the daily test box) | The target is a **Pi 5, 4 GB**. Raspberry Pi OS Lite, 64-bit. |
+| Power | PoE+ HAT on the Pi 4 | On a Pi 5, the official **27 W USB-C** supply (the screen draws from the Pi's USB). |
+| Storage for the system | microSD card | An NVMe drive (Pi 5 M.2 HAT) is planned for a local library. |
+| Touch screen | **Corsair Xeneon Edge**, 14.5", 2560×720, 5-point touch | Picture over HDMI, touch and power over USB-C; see [docs/XENEON-EDGE.md](docs/XENEON-EDGE.md). Any wide touch panel Linux sees as a plain display should work; [docs/PANEL-OPTIONS.md](docs/PANEL-OPTIONS.md) has the search for a bigger one. |
+| Music | A NAS share (SMB/CIFS) or a USB disk | Shelf only reads it. Tested with a Synology NAS over the home network and Tailscale. |
+| Network | Ethernet, or the Pi's Wi-Fi | Wi-Fi can be set from the wall. |
+
+**Optional**
+
+| Part | Used for |
+|---|---|
+| **Sonos** speakers | Playing to a room over the network (tested with linked pairs). |
+| A Bluetooth speaker or headphones | Playing from the wall. A USB Bluetooth dongle (ASUS USB-BT500) gives better range than the Pi's own. |
+| **HiFiBerry** amp board | Driving passive speakers straight from the Pi 5 (Amp100 or Amp4 Pro; not chosen yet). |
+| USB Wi-Fi adapter (ALFA AXM) | Better Wi-Fi than the Pi's own; Shelf turns Wi-Fi off while a cable is plugged in. |
+| A phone | The remote: pair it from the wall with a QR code. |
+| 3D-printed mount | A frame that holds the Xeneon Edge with the Pi behind it, on a wall or a shelf; see [hardware/edge-mount](hardware/edge-mount). |
 ## What's in the box
 
 | Part | Where | What it does |
