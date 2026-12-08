@@ -15,9 +15,17 @@ asked, fixes the ones it is sure of on Shelf's side, never in your files ([docs/
 |---|---|
 | ![A finger pushes and flings the albums along the shelf](docs/media/scroll.gif) | ![A swipe up moves from Albums to Recent, Playlists and Radio, and back](docs/media/shelves.gif) |
 
-| An album open to its cover | The rest screen while music plays |
+| An album open to its cover | ☰ brings out its tracks |
 |---|---|
-| ![The Dark Side of the Moon opened to its cover among the spines](docs/media/2-album.jpg) | ![Now playing with the cover, the song and a level meter](docs/media/4-rest.jpg) |
+| ![The Dark Side of the Moon opened to its cover among the spines](docs/media/2-album.jpg) | ![Wish You Were Here open, with its buttons and track list](docs/media/2-tracks.jpg) |
+
+| Lyrics, in time with the song (blurred here) | The rest screen while music plays |
+|---|---|
+| ![The lyrics panel over the shelf, its lines blurred for this picture](docs/media/5-lyrics.jpg) | ![Now playing with the cover, the song and a level meter](docs/media/4-rest.jpg) |
+
+| The Radio shelf | The Podcasts shelf |
+|---|---|
+| ![Radio stations as spines with their logos](docs/media/7-radio.jpg) | ![Podcasts as spines, grouped by category, with new-episode counts](docs/media/6-podcasts.jpg) |
 
 The clips above are cut down; [the full video](docs/media/scroll.mp4) is 29 seconds. All taken from
 the wall itself, on a real library.
