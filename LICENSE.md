@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 jbull79 (https://github.com/jbull79)
+Required Notice: Copyright 2026 Joe Bull (https://github.com/jbull79)
 
 # PolyForm Noncommercial License 1.0.0
 
