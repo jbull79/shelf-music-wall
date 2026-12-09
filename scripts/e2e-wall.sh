@@ -17,6 +17,10 @@ SSH=(ssh -4 -o HostKeyAlias=shelf.local)
 SINK=shelf_test_silent
 PACTL="docker exec shelf-shelf-server-1 pactl"
 SOCK="$(mktemp -u "${TMPDIR:-/tmp}/shelf-e2e-wall.XXXXXX")"
+put_setting() {
+  curl -fsS --max-time 5 -o /dev/null -X PUT -H 'content-type: application/json' \
+    -d "{\"value\":\"$2\"}" "http://localhost:${PORT}/api/settings/$1"
+}
 
 # The kiosk API through the tunnel (as e2e-pi.sh), and the wall's test port.
 "${SSH[@]}" -f -N -M -S "$SOCK" -o ExitOnForwardFailure=yes \
@@ -27,8 +31,14 @@ SOCK="$(mktemp -u "${TMPDIR:-/tmp}/shelf-e2e-wall.XXXXXX")"
 WAS_DEFAULT="$("${SSH[@]}" "$PI_HOST" "$PACTL get-default-sink")"
 MODULE="$("${SSH[@]}" "$PI_HOST" "$PACTL list short sinks | grep -q '\b$SINK\b' || $PACTL load-module module-null-sink sink_name=$SINK sink_properties=device.description=Shelf-test-silent")"
 "${SSH[@]}" "$PI_HOST" "$PACTL set-default-sink $SINK"
+REST_WAS=""
 cleanup() {
   "${SSH[@]}" "$PI_HOST" "$PACTL set-default-sink $WAS_DEFAULT; ${MODULE:+$PACTL unload-module $MODULE}" || true
+  if [ -n "$REST_WAS" ]; then
+    read -r rest_mode screen_off <<<"$REST_WAS"
+    put_setting rest_mode "$rest_mode" || true
+    put_setting screen_off "$screen_off" || true
+  fi
   "${SSH[@]}" -S "$SOCK" -O exit "$PI_HOST" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -39,6 +49,20 @@ fi
 if ! nc -z -w 5 localhost 9223 2>/dev/null; then
   echo "e2e-wall: no wall test port -- this runs on a dev wall only (~/.shelf/wall-rs.env: SHELF_WALL_ARGS=--automation-port 9223)" >&2; exit 1
 fi
+
+# Awake for the whole run, and put back after. A wall left alone rests after a couple of minutes
+# and goes dark later, and a resting or dark wall draws no spines: after a deploy the music has
+# stopped, so the run met a dark wall and every spec that looks for albums failed (2026-12-09).
+# The rest spec sets these for its own cases and puts back what it found.
+setting() { curl -fsS --max-time 5 "http://localhost:${PORT}/api/settings" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
+was_rest="$(setting rest_mode)"; was_off="$(setting screen_off)"
+if [ -z "$was_rest" ] || [ -z "$was_off" ]; then echo "e2e-wall: could not read rest_mode/screen_off" >&2; exit 1; fi
+REST_WAS="$was_rest $was_off"
+put_setting rest_mode off
+put_setting screen_off off
+# any key wakes a resting or dark wall, and does nothing else there
+printf '{"cmd":"key","key":"Escape"}\n' | nc -w 3 localhost 9223 >/dev/null || true
+sleep 2
 
 # The build the wall is running: what this run is evidence for.
 BUILD="$(curl -fsS --max-time 5 "http://localhost:${PORT}/api/version" | sed -n 's/.*"build":"\([^"]*\)".*/\1/p')"
