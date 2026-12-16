@@ -307,7 +307,7 @@ test("Library check lists what it found, and a tick goes to the server and back"
 
 // Read-only: presses nothing, only reads the headings (the overhaul, 2026-10-23).
 test("the library check holds a section per kind, merges and relink inside, in the spec's order", async () => {
-  const ORDER = ["merge", "no_artist", "same", "copies", "discs", "numbers", "artist", "singer", "misfiled", "cover", "files", "unsure", "playlist", "stray", "missing", "corrections", "left"];
+  const ORDER = ["merge", "no_artist", "same", "copies", "extras", "untitled", "discs", "numbers", "artist", "singer", "misfiled", "cover", "files", "unsure", "playlist", "stray", "missing", "corrections", "left"];
   const state = await api("GET", "/api/library/check");
   const o = await outside();
   // a row a fix couldn't be sure of sits under Couldn't be sure, not its kind (2026-11-27)
