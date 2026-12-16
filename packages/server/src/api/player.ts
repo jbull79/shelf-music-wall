@@ -29,6 +29,8 @@ const playBody = z.object({
 const playPlaylistBody = z.object({
   playlistId: z.number().int().positive(),
   startAt: z.number().int().min(0).optional(),
+  /** The song tapped inside the album at `startAt`. */
+  song: z.string().min(1).max(140).optional(),
 });
 const queueBody = z.object({
   workId: z.string().min(1).max(140),
@@ -95,7 +97,7 @@ export function registerPlayerRoutes(app: FastifyInstance, deps: PlayerDeps): vo
   app.post("/api/player/play-playlist", async (req, reply) => {
     const parsed = playPlaylistBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid play request" });
-    const played = player.playPlaylist(parsed.data.playlistId, parsed.data.startAt ?? 0);
+    const played = player.playPlaylist(parsed.data.playlistId, parsed.data.startAt, parsed.data.song);
     if (!played) return reply.code(404).send({ error: "nothing playable in that playlist" });
     return player.getState();
   });

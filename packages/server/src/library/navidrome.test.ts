@@ -88,6 +88,12 @@ describe("navidrome provider", () => {
     }
   });
 
+  it("keeps each song's bitrate, so the better of two copies can be told (2026-12-09)", async () => {
+    const p = createNavidromeProvider({ ...opts, fetchImpl: stubFetch([album]) });
+    const { tracks } = await p.getAlbum("whatever");
+    expect(tracks[0]!.bitRate).toBe(130);
+  });
+
   it("surfaces a subsonic error as a thrown error, not a silent empty list", async () => {
     const err = JSON.stringify({
       "subsonic-response": { status: "failed", error: { code: 40, message: "Wrong username or password" } },

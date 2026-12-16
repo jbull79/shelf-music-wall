@@ -15,7 +15,8 @@ pub enum Call {
     /// A track played from a list (a Top 20 or Starred Play all), saying which: the player's
     /// `source`, so that list's cover knows the play is its own.
     PlayFrom { work_id: String, source: String },
-    PlayPlaylist { id: u64, start_at: Option<u32> },
+    /// `start_at`: the row to start from (none: Play all); `song`: the one tapped in that row's album.
+    PlayPlaylist { id: u64, start_at: Option<u32>, song: Option<String> },
     PlayStation { id: u64 },
     PlayEpisode { id: u64 },
     /// A show's cover: its episode to play next, played or queued last (server podcasts/next.ts).
@@ -58,8 +59,9 @@ impl Call {
         match self {
             Call::Play { work_id, mode } => post("/api/player/play", json!({ "workId": work_id, "mode": mode })),
             Call::PlayFrom { work_id, source } => post("/api/player/play", json!({ "workId": work_id, "mode": "track", "source": source })),
-            Call::PlayPlaylist { id, start_at: None } => post("/api/player/play-playlist", json!({ "playlistId": id })),
-            Call::PlayPlaylist { id, start_at: Some(at) } => post("/api/player/play-playlist", json!({ "playlistId": id, "startAt": at })),
+            Call::PlayPlaylist { id, start_at: None, .. } => post("/api/player/play-playlist", json!({ "playlistId": id })),
+            Call::PlayPlaylist { id, start_at: Some(at), song: Some(song) } => post("/api/player/play-playlist", json!({ "playlistId": id, "startAt": at, "song": song })),
+            Call::PlayPlaylist { id, start_at: Some(at), song: None } => post("/api/player/play-playlist", json!({ "playlistId": id, "startAt": at })),
             Call::PlayStation { id } => post("/api/player/play-station", json!({ "stationId": id })),
             Call::PlayEpisode { id } => post("/api/player/play-episode", json!({ "episodeId": id })),
             Call::PlayShow { id } => post("/api/player/play-show", json!({ "id": id })),
@@ -168,8 +170,9 @@ mod tests {
         let s = |v: &str| v.to_string();
         let table: Vec<(Call, &str, &str, Option<serde_json::Value>)> = vec![
             (Call::Play { work_id: s("h1:a"), mode: s("all") }, "POST", "/api/player/play", Some(json!({ "workId": "h1:a", "mode": "all" }))),
-            (Call::PlayPlaylist { id: 4, start_at: None }, "POST", "/api/player/play-playlist", Some(json!({ "playlistId": 4 }))),
-            (Call::PlayPlaylist { id: 4, start_at: Some(2) }, "POST", "/api/player/play-playlist", Some(json!({ "playlistId": 4, "startAt": 2 }))),
+            (Call::PlayPlaylist { id: 4, start_at: None, song: None }, "POST", "/api/player/play-playlist", Some(json!({ "playlistId": 4 }))),
+            (Call::PlayPlaylist { id: 4, start_at: Some(2), song: Some(s("h1:t")) }, "POST", "/api/player/play-playlist", Some(json!({ "playlistId": 4, "startAt": 2, "song": "h1:t" }))),
+            (Call::PlayPlaylist { id: 4, start_at: Some(2), song: None }, "POST", "/api/player/play-playlist", Some(json!({ "playlistId": 4, "startAt": 2 }))),
             (Call::PlayStation { id: 2 }, "POST", "/api/player/play-station", Some(json!({ "stationId": 2 }))),
             (Call::PlayEpisode { id: 9 }, "POST", "/api/player/play-episode", Some(json!({ "episodeId": 9 }))),
             (Call::ForgetEpisode { id: 9 }, "POST", "/api/player/forget-episode", Some(json!({ "episodeId": 9 }))),

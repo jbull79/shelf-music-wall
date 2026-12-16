@@ -119,7 +119,7 @@ export async function runSync(deps: {
       albumWorkId: aId, title: t.title, artist: t.artist, disc: t.disc, track: t.track,
       durationS: t.durationS, upstreamId: t.upstreamId, missingSince: null,
       mbid: t.mbid, path: t.path, format: t.format,
-      samplerate: t.samplerate, bitDepth: t.bitDepth, sourceId: sourceOf(t.path),
+      samplerate: t.samplerate, bitDepth: t.bitDepth, bitRate: t.bitRate ?? null, sourceId: sourceOf(t.path),
     }));
     // the source most of its songs are on (the first to get there on a tie)
     const counts = new Map<number, number>();

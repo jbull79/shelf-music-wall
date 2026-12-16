@@ -204,6 +204,15 @@ describe("a release's track list", () => {
     expect(urls[0]).toBe("https://musicbrainz.org/ws/2/release/mb-gh?inc=recordings&fmt=json");
   });
 
+  it("keeps each song's length, in whole seconds, when MusicBrainz knows it (2026-12-09)", async () => {
+    const { p } = provider(() => json({ id: "mb-cd", media: [
+      { position: 1, tracks: [{ position: 1, title: "Chinese Democracy", length: 282946 }, { position: 2, title: "Shackler's Revenge" }] },
+    ] }));
+    expect(await p.trackList("mb-cd")).toEqual([
+      { disc: 1, position: 1, title: "Chinese Democracy", lengthS: 283 }, { disc: 1, position: 2, title: "Shackler's Revenge" },
+    ]);
+  });
+
   it("says why when MusicBrainz will not answer", async () => {
     const { p } = provider(() => new Response("", { status: 404 }));
     await expect(p.trackList("nope")).rejects.toThrow(/HTTP 404/);

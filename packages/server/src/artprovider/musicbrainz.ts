@@ -97,7 +97,8 @@ interface MbRelease {
 }
 
 /** One song of a release as MusicBrainz lists it. */
-export interface TrackListEntry { disc: number; position: number; title: string }
+/** A release's song: its place, its title, and its length in whole seconds when MusicBrainz knows it. */
+export interface TrackListEntry { disc: number; position: number; title: string; lengthS?: number }
 
 export function createMusicBrainzProvider(opts: {
   /** Required by MusicBrainz: an application, a version, and a way to reach whoever runs it. */
@@ -170,10 +171,11 @@ export function createMusicBrainzProvider(opts: {
   async function trackList(releaseId: string): Promise<TrackListEntry[]> {
     const res = await get(`${MB}/release/${encodeURIComponent(releaseId)}?inc=recordings&fmt=json`, "application/json");
     if (!res.ok) throw new Error(`musicbrainz release returned HTTP ${res.status}`);
-    const body = (await res.json()) as { media?: { position?: number; tracks?: { position?: number; title?: string }[] }[] };
+    const body = (await res.json()) as { media?: { position?: number; tracks?: { position?: number; title?: string; length?: number | null }[] }[] };
     return (body.media ?? []).flatMap((m, i) => (m.tracks ?? [])
       .filter((t) => typeof t.title === "string" && typeof t.position === "number")
-      .map((t) => ({ disc: m.position ?? i + 1, position: t.position!, title: t.title! })));
+      .map((t) => ({ disc: m.position ?? i + 1, position: t.position!, title: t.title!,
+        ...(typeof t.length === "number" ? { lengthS: Math.round(t.length / 1000) } : {}) })));
   }
 
   return {

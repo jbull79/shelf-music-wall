@@ -49,12 +49,12 @@ fn a_playlist_plays_from_the_top_and_queues_its_entries() {
     let d: PlaylistDetail = fixture("playlist.json");
     let id = d.id;
     let entries: Vec<(String, String)> = d.items.iter().filter(|e| !e.missing).map(|e| (e.work_id.clone(), e.kind.clone())).collect();
-    let v = PlaylistView::new(d, HashSet::new(), 64.0, None);
-    assert_eq!(v.cover_play(), Some(vec![Call::PlayPlaylist { id, start_at: None }]));
+    let v = PlaylistView::new(d, HashSet::new(), 64.0);
+    assert_eq!(v.cover_play(), Some(vec![Call::PlayPlaylist { id, start_at: None, song: None }]));
     assert_eq!(v.cover_queue(), Some(entries.iter().map(|(w, k)| q(w, k)).collect()));
     assert!(v.holds(&from("paused", json!({ "workId": entries[0].0 }), &format!("playlist:{id}"))));
     assert!(!v.holds(&from("playing", json!({ "workId": entries[0].0 }), "album:h1:x")), "its song, played from its album: not the playlist's play");
-    let empty = PlaylistView::new(serde_json::from_value(json!({ "id": 9, "name": "Empty", "items": [] })).unwrap(), HashSet::new(), 64.0, None);
+    let empty = PlaylistView::new(serde_json::from_value(json!({ "id": 9, "name": "Empty", "items": [] })).unwrap(), HashSet::new(), 64.0);
     assert_eq!((empty.cover_play(), empty.cover_queue()), (None, None), "nothing to play");
 }
 
@@ -128,7 +128,7 @@ fn a_playlist_of_albums_knows_its_own_play() {
     let d: PlaylistDetail = serde_json::from_value(json!({ "id": 5, "name": "Mix", "items": [
         { "position": 0, "workId": "h1:alb", "kind": "album", "missing": false }
     ] })).unwrap();
-    let v = PlaylistView::new(d, HashSet::new(), 64.0, None);
+    let v = PlaylistView::new(d, HashSet::new(), 64.0);
     assert!(v.holds(&from("playing", json!({ "workId": "h1:t1", "albumWorkId": "h1:alb" }), "playlist:5")));
     assert!(!v.holds(&from("playing", json!({ "workId": "h1:t1", "albumWorkId": "h1:alb" }), "album:h1:alb")));
 }

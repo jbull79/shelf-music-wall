@@ -61,6 +61,18 @@ pub enum ViewTap {
     Add(AddTarget),
     /// Only draw again: the view changed itself (a button asking to be tapped again).
     Redraw,
+    /// Open or shut this entry in place, its songs under it (`View::toggle`; the shell's own).
+    Toggle(usize),
+}
+
+/// Words along the foot of a cover resting alone (a playlist's: its list is folded away, so the
+/// cover says what is on). `title` and what follows it only while it plays.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CoverNote {
+    pub head: String,
+    pub title: Option<String>,
+    pub from: String,
+    pub next: Option<String>,
 }
 
 /// How long a press must be held to be a long push, decided at the lift (the owner, 2026-10-27).
@@ -118,6 +130,37 @@ pub fn cover_buttons(j: &crate::layout::Jewel, clear: Clear) -> (Rect, Rect) {
     let top = (j.cover.y + IN).max(clear.top);
     let foot = (j.cover.bottom() - IN).min(clear.bottom);
     (Rect { x, y: foot - D, w: D, h: D }, Rect { x, y: top, w: D, h: D })
+}
+
+/// A cover's note: a dark band along its foot, the words clear of ▶ in the corner.
+fn draw_cover_note(cx: &mut Ctx, j: &Jewel, n: &CoverNote) {
+    const PAD: f32 = 20.0;
+    const GAP: f32 = 5.0;
+    let play = cover_buttons(j, Clear::tucked(cx.m)).0;
+    let (x, w) = (j.cover.x + PAD, play.x - j.cover.x - 2.0 * PAD);
+    let white = |a: f32| [1.0, 1.0, 1.0, a];
+    let mut lines: Vec<(&str, &'static str, Style)> = vec![(&n.head, "cover-note-head", ui::style(16.0, 400, white(0.75)))];
+    if let Some(t) = &n.title {
+        lines.push((t, "cover-note-title", ui::style(30.0, 700, ui::FG)));
+        lines.push((&n.from, "cover-note-from", ui::style(18.0, 400, white(0.9))));
+    }
+    if let Some(t) = &n.next {
+        lines.push((t, "cover-note-next", ui::style(16.0, 400, white(0.75))));
+    }
+    let lh = |st: &Style| (st.size * 1.2).round();
+    let text_h = lines.iter().map(|(_, _, st)| lh(st) + GAP).sum::<f32>() - GAP;
+    // as tall as ▶ and its margins at least, so the band holds the button too
+    let h = (text_h + 2.0 * PAD).max(j.cover.bottom() - play.y + 12.0);
+    let band = Rect { x: j.cover.x, y: j.cover.bottom() - h, w: j.cover.w, h };
+    ui::fill(cx.scene, band, 0.0, [0.0, 0.0, 0.0, 0.62]);
+    cx.element("cover-note", band, "");
+    let mut y = band.y + (h - text_h) / 2.0;
+    for (s, id, st) in &lines {
+        let shown = ui::fit(cx.text, s, st, w);
+        cx.line(&shown, st, x, y);
+        cx.element(id, Rect { x, y, w, h: lh(st) }, s);
+        y += lh(st) + GAP;
+    }
 }
 
 /// What the shell makes of a gesture.
@@ -337,6 +380,21 @@ pub trait View {
     fn playing_span(&self) -> Option<(f32, f32)> {
         None
     }
+    /// Open or shut entry `i` in place: how far its row was from the list's top, where its row is
+    /// now, and where what came out under it ends. None: nothing to open.
+    fn toggle(&mut self, _i: usize) -> Option<(f32, f32, f32)> {
+        None
+    }
+    /// The entry open in place, to keep over a refetch (`Some(None)`: all shut); None: not such a view.
+    fn opened(&self) -> Option<Option<(u32, String)>> {
+        None
+    }
+    /// The view before this one had that entry open.
+    fn keep_open(&mut self, _was: Option<(u32, String)>) {}
+    /// What the cover says while it rests alone.
+    fn cover_note(&self) -> Option<CoverNote> {
+        None
+    }
     /// The pill over the cover, if any (the queue's "N queued", F9.3).
     fn badge(&self) -> Option<String> {
         None
@@ -443,10 +501,13 @@ impl View for ErrorView {
 /// The view for a route's detail.
 pub fn build(route: &Route, d: crate::detail::Detail, row_h: f32, player: &PlayerState) -> Box<dyn View> {
     use crate::detail::Detail;
-    let playing = player.playing_work_id().map(str::to_string);
     match d {
-        Detail::Album(a) => Box::new(album::AlbumView::new(route.clone(), a, row_h, playing)),
-        Detail::Playlist { detail, starred } => Box::new(playlist::PlaylistView::new(detail, starred, row_h, playing)),
+        Detail::Album(a) => Box::new(album::AlbumView::new(route.clone(), a, row_h, player.playing_work_id().map(str::to_string))),
+        Detail::Playlist { detail, starred } => {
+            let mut v = playlist::PlaylistView::new(detail, starred, row_h);
+            v.set_player(player); // the playing album open, its song marked
+            Box::new(v)
+        }
         Detail::Station { station, schedule, history } => Box::new(station::StationView::new(station, schedule, history, row_h, player)),
         Detail::Show { show, episodes } => Box::new(show::ShowView::new(show, episodes, row_h, player)),
         Detail::Queue => Box::new(queue::QueueView::new(row_h, player)),
@@ -605,6 +666,10 @@ impl Shell {
             }
         }
         view.set_note(self.note.clone());
+        // a refetch (a star tapped) leaves the albums opened and shut as they were
+        if let Some(was) = self.view.as_ref().and_then(|v| v.opened()) {
+            view.keep_open(was);
+        }
         self.view = Some(view);
         self.failed = false;
         self.detail_at.get_or_insert(now);
@@ -890,12 +955,31 @@ impl Shell {
                 }
                 // the view's box is the screen's height (`.album-view`): inside it, only the view acts
                 if in_view {
-                    return self.view.as_ref().and_then(|v| v.hit(at, y)).map_or(Out::Nothing, Out::Tap);
+                    return match self.view.as_ref().and_then(|v| v.hit(at, y)) {
+                        Some(ViewTap::Toggle(i)) => {
+                            self.toggle(i, &j);
+                            Out::Tap(ViewTap::Redraw)
+                        }
+                        tap => tap.map_or(Out::Nothing, Out::Tap),
+                    };
                 }
                 self.open.tap_empty(spine_at(x, y), now);
             }
         }
         Out::Nothing
+    }
+
+    /// Open or shut an entry in place. Its row stays under the finger (another one shutting above
+    /// it would pull it away), then moves up only as far as shows what came out.
+    fn toggle(&mut self, i: usize, j: &Jewel) {
+        let Some(v) = self.view.as_mut() else { return };
+        let Some((was, top, foot)) = v.toggle(i) else { return };
+        let window = v.list_rect(j).h;
+        let off = self.list.offset();
+        self.list.set_content(v.list_h(), window);
+        self.list.set_offset(off + top - was);
+        let clear = window - crate::layout::FADE_H;
+        self.list.reveal(top, foot.min(top + clear), crate::layout::FADE_H);
     }
 
     /// The case, the panels in their layers, the ✕ (`pics`: the cover's pictures; None in tests).
@@ -913,6 +997,10 @@ impl Shell {
             draw_badge(cx, j.cover, &b, 1.0 - pose.front_deg / 90.0);
         }
         cx.element_with("album-cover", j.cover, "", serde_json::json!({ "tiles": pics.map_or(0, |p| p.tiles) }));
+        // before the buttons, which sit over its right end; only on a cover resting alone
+        if let Some(n) = self.view.as_ref().filter(|_| pose.controls).and_then(|v| v.cover_note()) {
+            draw_cover_note(cx, &j, &n);
+        }
         if pose.menu {
             // ☰ and ▶/⏸ on the cover in either mode (the owner, 2026-11-05: ▶ stays when the tracks come out). Dark round buttons
             // with a white edge that read over any cover; ▶/⏸ the player bar's own baked icons (no font
@@ -1083,6 +1171,99 @@ mod tests {
         assert!(more.rect.y < cover.y + cover.h / 2.0 && more.rect.x > cover.x + cover.w / 2.0, "top right");
         assert_eq!(play.state["playing"], false);
         assert!(el("album-close").is_none(), "no ✕ on the cover alone (e2e: it was listed out of sight)");
+    }
+
+    /// A playlist of 12 albums of 10 songs, the player on `index` of it (None: on nothing).
+    fn long_list(index: Option<usize>) -> Box<dyn View> {
+        list_of(10, index)
+    }
+    fn list_of(each: usize, index: Option<usize>) -> Box<dyn View> {
+        let songs = |a: usize| (0..each).map(|k| serde_json::json!({ "workId": format!("h1:{a}-{k}"), "title": format!("Song {a}-{k}"), "artist": "Band", "durationS": 200 })).collect::<Vec<_>>();
+        let items: Vec<_> = (0..12).map(|a| serde_json::json!({ "position": a, "workId": format!("h1:a{a}"), "kind": "album", "title": format!("Album {a}"), "artist": "Band", "songs": songs(a) })).collect();
+        let d = serde_json::from_value(serde_json::json!({ "id": 3, "name": "Sunday music", "auto": "sunday", "items": items })).unwrap();
+        let queue: Vec<_> = (0..12 * each).map(|i| serde_json::json!({ "workId": format!("h1:{}-{}", i / each, i % each), "title": format!("Song {}-{}", i / each, i % each), "artist": "Band", "album": format!("Album {}", i / each), "albumWorkId": format!("h1:a{}", i / each) })).collect();
+        let p = match index {
+            Some(i) => serde_json::json!({ "status": "playing", "source": "playlist:3", "index": i, "current": queue[i], "queue": queue }),
+            None => serde_json::json!({ "status": "stopped" }),
+        };
+        let p = PlayerState::from_value(&p);
+        build(&Route::Playlist(3), crate::detail::Detail::Playlist { detail: d, starred: Default::default() }, 64.0, &p)
+    }
+    fn drawn(s: &mut Shell, now: f64) -> Vec<Element> {
+        let mut scene = Scene::new([0.0; 4]);
+        scene.set_tracking(true);
+        let mut text = Text::new(1.0);
+        let pose = s.step(&m(), now);
+        let mut cx = Ctx { scene: &mut scene, text: &mut text, gpu: None, m: &m(), now_ms: now, press: None, track_fade: None, layers: Layers::REST, now_local: test_local(), rows_since: None };
+        s.draw(&mut cx, &pose, None);
+        scene.elements().to_vec()
+    }
+
+    #[test]
+    fn a_folded_playlist_says_on_its_cover_what_is_playing() {
+        // The owner, 2026-12-16: the songs can only be seen on a display that folds away
+        let mut s = cover_only();
+        s.set_view(long_list(Some(34)), 0.0);
+        let e = drawn(&mut s, 3200.0);
+        let text = |id: &str| e.iter().find(|x| x.testid == id).map(|x| x.text.clone());
+        assert_eq!(text("cover-note-head").as_deref(), Some("Playing · album 4 of 12"));
+        assert_eq!(text("cover-note-title").as_deref(), Some("Song 3-4"));
+        assert_eq!(text("cover-note-from").as_deref(), Some("Band · Album 3"));
+        assert_eq!(text("cover-note-next").as_deref(), Some("Next: Song 3-5"));
+        let rect = |id: &str| e.iter().find(|x| x.testid == id).unwrap().rect;
+        let (cover, play) = (s.jewel.unwrap().cover, rect("cover-play"));
+        for id in ["cover-note-head", "cover-note-title", "cover-note-from", "cover-note-next"] {
+            let r = rect(id);
+            assert!(r.x >= cover.x && r.right() <= play.x && r.y >= cover.y && r.bottom() <= cover.bottom(), "{id}: on the cover, clear of ▶");
+        }
+    }
+
+    #[test]
+    fn an_album_has_no_note_on_its_cover() {
+        let mut s = cover_only();
+        assert!(!drawn(&mut s, 3200.0).iter().any(|e| e.testid == "cover-note"));
+    }
+
+    #[test]
+    fn an_album_opened_low_in_the_list_shows_its_songs() {
+        let (mut s, _) = opened();
+        s.set_view(long_list(None), 3100.0);
+        drawn(&mut s, 3200.0);
+        let j = s.jewel.unwrap();
+        // the fifth album, near the foot
+        let before = drawn(&mut s, 3300.0);
+        let rows = |e: &[Element]| e.iter().filter(|x| x.testid == "track-row").cloned().collect::<Vec<_>>();
+        let was = rows(&before)[4].rect;
+        s.toggle(4, &j);
+        let after = drawn(&mut s, 3400.0);
+        let now = rows(&after).into_iter().find(|x| x.text == "Album 4").unwrap().rect;
+        assert!(now.y < was.y && now.y >= j.list.y - 0.5, "it moves up for its songs, still on screen: {} to {}", was.y, now.y);
+        assert!(rows(&after).iter().any(|x| x.text == "Song 4-2" && x.rect.bottom() <= j.list.bottom()), "its songs are in view");
+    }
+
+    #[test]
+    fn an_album_shutting_above_does_not_pull_the_tapped_one_away() {
+        let (mut s, _) = opened();
+        s.set_view(list_of(2, None), 3100.0);
+        drawn(&mut s, 3200.0);
+        let j = s.jewel.unwrap();
+        s.toggle(0, &j);
+        s.list.set_offset(260.0);
+        let find = |e: Vec<Element>| e.into_iter().find(|x| x.testid == "track-row" && x.text == "Album 4").unwrap().rect.y;
+        let was = find(drawn(&mut s, 3300.0));
+        s.toggle(4, &j);
+        assert!((find(drawn(&mut s, 3400.0)) - was).abs() < 0.5, "under the finger still, its two songs fitting below it");
+    }
+
+    #[test]
+    fn a_refetch_leaves_the_opened_album_open() {
+        let (mut s, _) = opened();
+        s.set_view(long_list(Some(0)), 3100.0);
+        drawn(&mut s, 3200.0);
+        let j = s.jewel.unwrap();
+        s.toggle(4, &j);
+        s.set_view(long_list(Some(0)), 3300.0); // a star tapped: the list fetched again
+        assert_eq!(s.view.as_ref().unwrap().opened(), Some(Some((4, "h1:a4".to_string()))));
     }
 
     #[test]

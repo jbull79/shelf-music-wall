@@ -26,7 +26,7 @@ interface RawAlbum {
 interface RawSong {
   id: string; title: string; artist?: string; discNumber?: number; track?: number;
   duration?: number; path?: string; suffix?: string; samplingRate?: number;
-  bitDepth?: number; musicBrainzId?: string;
+  bitDepth?: number; bitRate?: number; musicBrainzId?: string;
 }
 
 // Real Navidrome libraries return "musicBrainzId": "" for untagged content, not an
@@ -67,6 +67,7 @@ function mapSong(s: RawSong): UpstreamTrack {
     format: s.suffix ?? null,
     samplerate: s.samplingRate ?? null,
     bitDepth: s.bitDepth ?? null,
+    bitRate: s.bitRate ?? null,
   };
 }
 

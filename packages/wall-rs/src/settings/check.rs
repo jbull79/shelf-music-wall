@@ -18,11 +18,15 @@ pub const FIXING_POLL_MS: f64 = 1000.0;
 pub const INTRO: &str = "Shelf looks over the library after each sync. Nothing here is changed until you say so.";
 /// The sections, in the spec's order (and the order fixes run in): the check's own kinds, and
 /// the three lists that come from elsewhere (`Outside`).
-const SECTIONS: [(&str, &str); 15] = [
+const SECTIONS: [(&str, &str); 17] = [
     ("merge", "Merge too broad"),
     ("@no_artist", "No album artist"),
     ("@same", "Went missing, looks like"),
     ("copies", "Duplicate copies"),
+    // a song held again as an untitled file, an iPod's copy (2026-12-09)
+    ("extras", "Extra copies of songs"),
+    // an iPod's songs with no titles, named from MusicBrainz by length (2026-12-09)
+    ("untitled", "Songs with no titles"),
     ("discs", "Discs not numbered"),
     ("numbers", "Songs not numbered"),
     ("artist", "Wrong song artist"),
@@ -1008,6 +1012,18 @@ mod tests {
         let t = texts(&found(v));
         assert!(!t.iter().any(|x| x.starts_with("Fix all")), "{t:?}");
         assert!(t.iter().any(|x| x.contains("Fix all and Tick all leave these out")), "{t:?}");
+    }
+
+    #[test]
+    fn extra_copies_and_untitled_songs_have_their_own_sections_after_duplicate_copies() {
+        let f = |id: &str, kind: &str| serde_json::json!({ "id": id, "kind": kind, "subject": id, "detail": "d", "fixLabel": "Fix it", "ticked": true, "error": null, "unsure": null, "fixable": true });
+        let c = found(serde_json::json!({
+            "checkedAt": "2026-12-09T20:00:00.000Z", "fixing": null,
+            "findings": [f("numbers:n", "numbers"), f("untitled:u", "untitled"), f("extras:e", "extras"), f("copies:k", "copies")], "fixed": [], "corrections": []
+        }));
+        let t = texts_with(&c, &Outside::default());
+        let heads: Vec<&String> = t.iter().filter(|x| x.contains(" · ") && !x.contains(" – ")).collect();
+        assert_eq!(heads, ["Duplicate copies · 1", "Extra copies of songs · 1", "Songs with no titles · 1", "Songs not numbered · 1"]);
     }
 
     #[test]

@@ -25,6 +25,8 @@ export interface UpstreamTrack {
   format: string | null;
   samplerate: number | null;
   bitDepth: number | null;
+  /** kbps; null when the library does not say. Optional: tests and older callers leave it out. */
+  bitRate?: number | null;
 }
 
 export interface LibraryHealth { ok: boolean; detail?: string }

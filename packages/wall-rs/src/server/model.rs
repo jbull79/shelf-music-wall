@@ -209,6 +209,22 @@ pub struct PlaylistEntry {
     pub duration_s: Option<f64>,
     #[serde(default, deserialize_with = "nullable")]
     pub missing: bool,
+    /// An album's songs, as they play; none for a song.
+    #[serde(default, deserialize_with = "nullable")]
+    pub songs: Vec<PlaylistSong>,
+}
+
+/// A song of an album in a playlist.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistSong {
+    pub work_id: String,
+    #[serde(default, deserialize_with = "nullable")]
+    pub title: String,
+    #[serde(default, deserialize_with = "nullable")]
+    pub artist: String,
+    #[serde(default)]
+    pub duration_s: Option<f64>,
 }
 
 /// `GET /api/playlists` (F4.3).
@@ -662,6 +678,14 @@ impl PlayerState {
         let n = self.raw["queue"].as_array().map(|q| q.len()).unwrap_or(0);
         let i = self.raw["index"].as_i64().unwrap_or(0).max(0) as usize;
         n.saturating_sub(i)
+    }
+
+    /// The title of the song after this one, if one will follow (not on repeat one).
+    pub fn next_title(&self) -> Option<&str> {
+        if self.raw["repeat"] == "one" {
+            return None;
+        }
+        self.raw["queue"].get(self.index() + 1).and_then(|e| e["title"].as_str())
     }
 
     /// Which spine is playing (F-17): the album, else the station, else the podcast show; none

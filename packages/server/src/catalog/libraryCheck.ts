@@ -4,8 +4,8 @@ import { isWholeAlbum, performer } from "./albumMerges.js";
 import { setVerdict, verdictOf } from "./albumMembers.js";
 import type { Correction, createCorrections } from "./corrections.js";
 import {
-  discsFromFiles, discsNotNumbered, impossibleNumbers, numbersFromFiles, oneSinger, songsNotNumbered, wrongArtists,
-  type KindTrack,
+  discsFromFiles, discsNotNumbered, extraCopies, impossibleNumbers, isIpodCopy, numbersFromFiles, oneSinger, songsNotNumbered, wrongArtists,
+  type ExtraTrack, type KindTrack,
 } from "./libraryKinds.js";
 import { markForMove, moveByFile } from "./moveByFile.js";
 import { repointWorkId } from "./repoint.js";
@@ -32,13 +32,13 @@ import { normaliseTitle } from "./workId.js";
  * playlist, the queue, the history or a relink points at is ever deleted.
  */
 
-export type Kind = "copies" | "merge" | "cover" | "discs" | "numbers" | "artist" | "singer" | "misfiled" | "files"
+export type Kind = "copies" | "extras" | "untitled" | "merge" | "cover" | "discs" | "numbers" | "artist" | "singer" | "misfiled" | "files"
   | "playlist" | "stray";
 /** Playlist files (spec 2026-10-24): asked about one at a time, never in Fix all or Fix ticked. */
 const FILE_KINDS: readonly Kind[] = ["playlist", "stray"];
 /** The kinds a fix keeps as Shelf-side corrections (spec 2026-10-23). */
-type AlbumKind = "discs" | "numbers" | "artist" | "singer";
-const ALBUM_KINDS: readonly Kind[] = ["discs", "numbers", "artist", "singer"];
+type AlbumKind = "untitled" | "discs" | "numbers" | "artist" | "singer";
+const ALBUM_KINDS: readonly Kind[] = ["untitled", "discs", "numbers", "artist", "singer"];
 /** What the artwork lookup made of one album: a sure match, nothing sure, no answer, or an
  *  album a person has ruled on (not looked up at all). */
 export type CoverOutcome = "replaced" | "leftAlone" | "failed" | "notAsked";
@@ -75,14 +75,14 @@ export interface LastSync {
 }
 
 const FIX_LABEL: Record<Kind, string> = {
-  copies: "Remove copies", merge: "Undo the merge", cover: "Find its cover",
+  copies: "Remove copies", extras: "Hide the extra copies", untitled: "Name them", merge: "Undo the merge", cover: "Find its cover",
   discs: "Sort into discs", numbers: "Number them", artist: "Use the album artist", singer: "File under the singer",
   misfiled: "Check online", files: "", playlist: "Add", stray: "Ignore",
 };
 /** Merges first: undoing one changes which copies exist. Then copies, the corrections, and
  *  covers last: they are slow. What only the files can fix is never fixed. */
 const ORDER: Record<Kind, number> = {
-  merge: 0, copies: 1, discs: 2, numbers: 3, artist: 4, singer: 5, misfiled: 6, cover: 7, files: 8, playlist: 9, stray: 10,
+  merge: 0, copies: 1, extras: 2, untitled: 3, discs: 4, numbers: 5, artist: 6, singer: 7, misfiled: 8, cover: 9, files: 10, playlist: 11, stray: 12,
 };
 /** A picture shared by this many different artists or more is Navidrome's stand-in (the blue
  *  record, 225 albums on 2026-10-04): "no cover", for Cover artwork's Start, not this check. */
@@ -110,6 +110,8 @@ const FILES_SAY = "The files are the place to fix it.";
 
 /** A copies finding's rows: the leftover copies, by track id. */
 interface CopiesData { tracks: string[] }
+/** An extras finding's copies, each with the song it copies; once fixed, the copies it hid. */
+interface ExtrasData { album: string; pairs: { copy: string; keep: string }[]; hidden?: string[] }
 /** A cover finding's picture: the one the album was found wearing. */
 interface CoverData { hash: string }
 /** An undo of a merge under way: what the rule was, and what the merged album held. */
@@ -346,7 +348,8 @@ export function createLibraryCheck(deps: {
 
   /** Each live album's songs, as the newer kinds judge them. */
   function songsByAlbum(): Map<string, KindTrack[]> {
-    const rows = db.prepare(`SELECT album_work_id a, upstream_id upstreamId, title, artist, disc_no disc, track_no track, path
+    const rows = db.prepare(`SELECT album_work_id a, upstream_id upstreamId, title, artist, disc_no disc, track_no track, path,
+        duration_s durationS
       FROM tracks WHERE missing_since IS NULL AND hidden_at IS NULL AND upstream_id IS NOT NULL ORDER BY disc_no, track_no, title`)
       .all() as (KindTrack & { a: string })[];
     // A file held twice is the copies kind's, not a clash of numbers: each file counts once.
@@ -367,16 +370,52 @@ export function createLibraryCheck(deps: {
     return p ? p.split("/").slice(0, -1).join("/") : "";
   };
 
+  /** Each live album's extra copies of its songs (2026-12-09, libraryKinds.ts extraCopies). */
+  function extrasByAlbum(): Map<string, ReturnType<typeof extraCopies<ExtraTrack & { workId: string }>>> {
+    const rows = db.prepare(`SELECT album_work_id a, work_id workId, upstream_id upstreamId, title, artist, disc_no disc,
+        track_no track, path, duration_s durationS, bit_rate bitRate
+      FROM tracks WHERE missing_since IS NULL AND hidden_at IS NULL AND upstream_id IS NOT NULL
+      ORDER BY disc_no, track_no, title`).all() as (ExtraTrack & { workId: string; a: string })[];
+    const byAlbum = new Map<string, (ExtraTrack & { workId: string })[]>();
+    const counted = new Set<string>();
+    for (const { a, ...t } of rows) {
+      // a file held twice is the copies kind's: each file counts once
+      if (counted.has(`${a}|${t.upstreamId}`)) continue;
+      counted.add(`${a}|${t.upstreamId}`);
+      byAlbum.set(a, [...(byAlbum.get(a) ?? []), t]);
+    }
+    const out = new Map<string, ReturnType<typeof extraCopies<ExtraTrack & { workId: string }>>>();
+    for (const [a, ts] of byAlbum) {
+      const pairs = extraCopies(ts);
+      if (pairs.length > 0) out.set(a, pairs);
+    }
+    return out;
+  }
+
   /** The newer kinds (spec 2026-10-23): what the Shelf can correct on its side, and what only
    *  the files can. */
   function albumKinds(live: CatalogAlbum[]): Draft[] {
     const songs = songsByAlbum();
+    const extras = extrasByAlbum();
     const ruled = new Set([...merges.rulesMap()].filter(([, artist]) => artist !== null).map(([title]) => title));
     const out: Draft[] = [];
     for (const a of live) {
-      const ts = songs.get(a.workId) ?? [];
+      const pairs = extras.get(a.workId) ?? [];
+      // the extra copies are their own finding: the album is judged without them, so an iPod's
+      // unnumbered copies do not list it as songs with no number too
+      const extra = new Set(pairs.map((p) => p.copy.upstreamId));
+      const ts = (songs.get(a.workId) ?? []).filter((t) => !extra.has(t.upstreamId));
       if (ts.length === 0) continue;
       const subject = `${a.albumArtist} – ${a.title}`;
+      if (pairs.length > 0) {
+        const named = pairs.slice(0, 3).map((p) => p.copy.title).join(", ") + (pairs.length > 3 ? " …" : "");
+        out.push({
+          id: `extras:${a.workId}`, kind: "extras", subject,
+          detail: `${plural(pairs.length, "song")} ${pairs.length === 1 ? "is" : "are"} here twice: again as files with no titles `
+            + `(${named}), no better than the real ones. Shelf will hide the extra copies, on its own side; the files stay.`,
+          data: { album: a.workId, pairs: pairs.map((p) => ({ copy: p.copy.workId, keep: p.keep.workId })) } satisfies ExtrasData,
+        });
+      }
       const draft = (kind: Kind, detail: string, name?: string): Draft => ({
         id: `${kind}:${a.workId}`, kind, subject, detail,
         data: { album: a.workId, sig: sigOf(ts), ...(name !== undefined ? { name } : {}) } satisfies AlbumData,
@@ -385,7 +424,15 @@ export function createLibraryCheck(deps: {
         out.push(draft("discs", "Its discs aren't numbered: songs from different discs share numbers. "
           + "Shelf will sort them into discs from the folders, the file names or MusicBrainz, on its own side."));
       }
-      const unnumbered = songsNotNumbered(ts);
+      // an iPod's untitled songs (2026-12-09): named and numbered from the release, so their
+      // missing numbers are this finding's, not "songs not numbered"
+      const untitled = ts.filter(isIpodCopy);
+      if (untitled.length > 0) {
+        const names = untitled.slice(0, 3).map((t) => t.title).join(", ") + (untitled.length > 3 ? " …" : "");
+        out.push(draft("untitled", `${untitled.length} of ${plural(ts.length, "song")} have no titles: their files are an iPod's (${names}). `
+          + "Shelf will name and number them from MusicBrainz, by their lengths, on its own side."));
+      }
+      const unnumbered = songsNotNumbered(ts.filter((t) => !isIpodCopy(t)));
       if (unnumbered.length > 0) {
         out.push(draft("numbers", `${unnumbered.length} of ${plural(ts.length, "song")} have no number. `
           + "Shelf will number them from the file names or MusicBrainz, on its own side."));
@@ -591,8 +638,14 @@ export function createLibraryCheck(deps: {
       const detail = kind === "artist" ? `${plural(songs, "song")} credited to ${cs[0]!.value}`
         : kind === "singer" ? `Filed under ${cs[0]!.value}`
         : kind === "discs" ? `Discs set on ${plural(songs, "song")}`
+        : kind === "untitled" ? `Titles set on ${plural(songs, "song")}`
         : `Numbers set on ${plural(songs, "song")}`;
       out.push({ id, kind, subject: row?.subject ?? "An album", detail, madeAt: cs[0]!.madeAt });
+    }
+    for (const r of rowsOf()) {
+      const hidden = r.kind === "extras" && r.fixed_at !== null ? dataOf<ExtrasData>(r)?.hidden ?? [] : [];
+      if (hidden.length === 0) continue;
+      out.push({ id: r.id, kind: r.kind, subject: r.subject, detail: `${hidden.length} extra ${hidden.length === 1 ? "copy" : "copies"} hidden`, madeAt: r.fixed_at! });
     }
     return out.sort((a, b) => b.madeAt.localeCompare(a.madeAt));
   }
@@ -619,6 +672,27 @@ export function createLibraryCheck(deps: {
       db.prepare("UPDATE albums SET missing_since = coalesce(missing_since, ?), track_count = ?, duration_s = ? WHERE work_id = ?")
         .run(now, all.length, all.reduce((s, t) => s + (t.durationS ?? 0), 0), workId);
     }
+  }
+
+  /**
+   * Hide an album's extra copies, each only while it and its song are still there: what a star,
+   * a playlist entry, the queue or the history attached to a copy moves to its song first. The
+   * rows stay (hidden_at), so Undo can bring them back; a sync never un-hides. The copies hidden.
+   */
+  function hideExtras(pairs: ExtrasData["pairs"]): string[] {
+    const hidden: string[] = [];
+    const moves = new Map<string, string>();
+    const liveRow = db.prepare("SELECT 1 FROM tracks WHERE work_id = ? AND missing_since IS NULL AND hidden_at IS NULL");
+    db.transaction(() => {
+      for (const { copy, keep } of pairs) {
+        if (liveRow.get(copy) === undefined || liveRow.get(keep) === undefined) continue;
+        repoint(moves, copy, keep);
+        store.setTrackHidden(copy, true);
+        hidden.push(copy);
+      }
+    })();
+    follow(moves);
+    return hidden;
   }
 
   /**
@@ -752,6 +826,8 @@ export function createLibraryCheck(deps: {
   function fromFiles(kind: AlbumKind, row: Row, ts: KindTrack[], madeAt: string): Correction[] | null {
     const c = (t: KindTrack, field: Correction["field"], value: string, was: string): Correction =>
       ({ upstreamId: t.upstreamId, field, value, was, findingId: row.id, madeAt });
+    // an iPod's untitled songs: only the release can name them
+    if (kind === "untitled") return null;
     const a = store.getAlbum(dataOf<AlbumData>(row)!.album);
     if (kind === "artist") return a ? wrongArtists(a.albumArtist, ts).map((t) => c(t, "artist", a.albumArtist, t.artist)) : [];
     if (kind === "singer") {
@@ -772,8 +848,9 @@ export function createLibraryCheck(deps: {
     const out: Correction[] = [];
     for (const t of ts) {
       const p = placed.get(t.upstreamId);
-      if (!p || (kind === "numbers" && t.track !== 0)) continue;
+      if (!p || (kind === "numbers" && t.track !== 0) || (kind === "untitled" && p.title === undefined)) continue;
       const base = { upstreamId: t.upstreamId, findingId: row.id, madeAt };
+      if (kind === "untitled") out.push({ ...base, field: "title", value: p.title!, was: t.title });
       if (p.disc !== t.disc) out.push({ ...base, field: "disc", value: String(p.disc), was: String(t.disc) });
       if (p.track !== t.track) out.push({ ...base, field: "track", value: String(p.track), was: String(t.track) });
     }
@@ -833,6 +910,16 @@ export function createLibraryCheck(deps: {
    */
   async function undoCorrection(id: string): Promise<boolean> {
     const found = await lock.run(async () => {
+      const r = rowOf(id);
+      const hidden = r?.kind === "extras" && r.fixed_at !== null ? dataOf<ExtrasData>(r)?.hidden ?? [] : [];
+      if (hidden.length > 0) {
+        // the copies come back; what moved to the real songs stays there, on the better copy
+        db.transaction(() => {
+          for (const copy of hidden) store.setTrackHidden(copy, false);
+          db.prepare("DELETE FROM library_findings WHERE id = ?").run(id);
+        })();
+        return true;
+      }
       if (!deps.corrections.listByFinding().has(id)) return false;
       db.transaction(() => {
         markForMove(db, deps.corrections.removeFinding(id).map((c) => c.upstreamId));
@@ -899,6 +986,18 @@ export function createLibraryCheck(deps: {
         await fixCorrection(id, row.kind as AlbumKind);
       } else if (row.kind === "merge") {
         await undoMerge(row);
+      } else if (row.kind === "extras") {
+        await lock.run(async () => {
+          const now = rowOf(id);
+          if (!now || now.fixed_at !== null) return;
+          const hidden = hideExtras(dataOf<ExtrasData>(now)?.pairs ?? []);
+          if (hidden.length === 0) { markError(id, UNREAD); return; }
+          db.transaction(() => {
+            // after markFixed, which clears a finding's data: Undo reads the copies hidden from it
+            markFixed(id);
+            db.prepare("UPDATE library_findings SET data = ? WHERE id = ?").run(JSON.stringify({ ...dataOf<ExtrasData>(now)!, hidden }), id);
+          })();
+        });
       } else if (row.kind === "copies") {
         await lock.run(async () => {
           // read again under the lock: a sync while this waited may have made it stale

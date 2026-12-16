@@ -1482,7 +1482,7 @@ impl App {
             }
             Out::Tap(ViewTap::Calls(tag, calls)) => self.calls.send(tag, calls),
             Out::Tap(ViewTap::Add(target)) => self.open_sheet(target),
-            Out::Tap(ViewTap::Redraw) => self.request(),
+            Out::Tap(ViewTap::Redraw | ViewTap::Toggle(_)) => self.request(),
         }
     }
 

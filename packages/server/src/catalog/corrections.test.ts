@@ -31,6 +31,12 @@ describe("Shelf-side corrections", () => {
     expect(out.tracks.map((t) => [t.artist, t.disc, t.track])).toEqual([["Coldplay", 2, 7], ["Coldplay", 1, 3]]);
   });
 
+  it("applies a title: an iPod's untitled song named from MusicBrainz (2026-12-09)", () => {
+    const k = createCorrections(db);
+    k.add([c("t1", "title", "Locomotive Breath", "Song t1")]);
+    expect(k.apply(up("Jethro Tull"), [tr("t1", "Jethro Tull")]).tracks[0]!.title).toBe("Locomotive Breath");
+  });
+
   it("an album artist applies when the album's corrected tracks agree on it", () => {
     const k = createCorrections(db);
     // a song the fix never saw (hidden, or added later) does not undo it (final review I1)

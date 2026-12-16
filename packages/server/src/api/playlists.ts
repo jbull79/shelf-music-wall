@@ -34,6 +34,9 @@ export function playlistContents(deps: PlaylistDeps, id: number) {
         // An entry we cannot resolve at all is reported missing rather than dropped: a row
         // that silently vanishes is how someone loses a playlist without ever being told.
         missing: album === undefined || album.missingSince !== null,
+        // what plays when this row does (the player's own expansion: player/service.ts)
+        songs: album === undefined ? [] : store.listTracks(album.workId).filter((t) => t.missingSince === null)
+          .map((t) => ({ workId: t.workId, title: t.title, artist: t.artist, durationS: t.durationS })),
       };
     }
     const track = store.getTrack(item.workId);

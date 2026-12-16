@@ -47,6 +47,7 @@ impl AlbumView {
                 starred: Some(t.starred),
                 missing: t.missing,
                 removable: false,
+                ..TrackRow::default()
             })
             .collect();
         let mut rows = RowList::new(rows, row_h);
@@ -85,7 +86,7 @@ impl AlbumView {
                 subtitle: format!("{} · {} · {}", t.artist, self.d.album.title, mmss(t.duration_s)),
                 from_playlist_id: None,
             }),
-            RowTap::Remove => return None,
+            RowTap::Remove | RowTap::Open => return None,
         })
     }
 }

@@ -13,7 +13,7 @@ import { createAlbumMerges } from "./albumMerges.js";
 import { memberSet } from "./albumMembers.js";
 import { createCorrections } from "./corrections.js";
 import type { KindTrack } from "./libraryKinds.js";
-import type { Placement } from "./trackList.js";
+import type { ListEntry, Placement } from "./trackList.js";
 import { createLibraryCheck, type CoverOutcome } from "./libraryCheck.js";
 import { createCatalogStore } from "./store.js";
 import { runSync } from "./sync.js";
@@ -1420,5 +1420,136 @@ describe("files cut short (2026-11-17)", () => {
     clearEndedEarly(db, workId);
     await w.syncAndCheck();
     expect(cut(w)).toEqual([]);
+  });
+});
+
+// 2026-12-09: Chinese Democracy held its songs twice -- once tagged at 320 kbps, once as an iPod's
+// untitled copies (DKOJ.mp3 ...) at ~250 kbps, numbered 0. Shelf hides the extras, on its own side.
+describe("extra copies of songs", () => {
+  const real = (id: string, title: string, n: number, durationS: number): UpstreamTrack => ({
+    upstreamId: id, mbid: null, title, artist: "Guns N' Roses", disc: 1, track: n, durationS,
+    path: `GNR/Chinese Democracy/0${n} ${title}.mp3`, format: "mp3", samplerate: 44100, bitDepth: 16, bitRate: 320,
+  });
+  const ipod = (id: string, name: string, durationS: number, bitRate = 250): UpstreamTrack => ({
+    upstreamId: id, mbid: null, title: name, artist: "Guns N' Roses", disc: 1, track: 0, durationS,
+    path: `GNR/Chinese Democracy/${name}.mp3`, format: "mp3", samplerate: 44100, bitDepth: 16, bitRate,
+  });
+  const cd = (copies: UpstreamTrack[]): Up => gh("cd", "Guns N' Roses",
+    [real("r1", "Chinese Democracy", 1, 282), real("r2", "Shackler's Revenge", 2, 216), real("r3", "Better", 3, 298), ...copies],
+    "Chinese Democracy");
+  const twice = [ipod("i1", "DKOJ", 283), ipod("i2", "FOMO", 217), ipod("i3", "SSVD", 298)];
+  const album = (w: ReturnType<typeof world>) => live(w.store, "Guns N' Roses")!;
+  const titles = (w: ReturnType<typeof world>) => w.store.listTracks(album(w).workId).map((t) => t.title).sort();
+
+  it("lists the album once, as extra copies, not as songs with no number", async () => {
+    const w = world();
+    w.set([cd(twice)]);
+    await w.syncAndCheck();
+    expect(w.check.state().findings).toEqual([expect.objectContaining({
+      id: `extras:${album(w).workId}`, kind: "extras", subject: "Guns N' Roses – Chinese Democracy",
+      fixLabel: "Hide the extra copies", fixable: true, ticked: true,
+    })]);
+    expect(w.check.state().findings[0]!.detail).toContain("3 songs");
+  });
+
+  it("hides the copies and keeps the real songs; what a person starred moves to the real song", async () => {
+    const w = world();
+    w.set([cd(twice)]);
+    await w.syncAndCheck();
+    const stars = createStars(db);
+    const fomo = w.store.listTracks(album(w).workId).find((t) => t.title === "FOMO")!;
+    const shackler = w.store.listTracks(album(w).workId).find((t) => t.title === "Shackler's Revenge")!;
+    stars.set(fomo.workId, "track", true);
+    await w.check.fix([`extras:${album(w).workId}`]);
+    expect(titles(w)).toEqual(["Better", "Chinese Democracy", "Shackler's Revenge"]);
+    expect(stars.isStarred(shackler.workId)).toBe(true);
+    // the next sync re-reads the files and leaves them hidden: nothing to list
+    await w.syncAndCheck();
+    expect(titles(w)).toHaveLength(3);
+    expect(ids(w)).toEqual([]);
+    expect(w.check.state().corrections).toEqual([expect.objectContaining({
+      id: `extras:${album(w).workId}`, kind: "extras", detail: "3 extra copies hidden",
+    })]);
+  });
+
+  it("Undo brings the copies back, and the finding with them", async () => {
+    const w = world();
+    w.set([cd(twice)]);
+    await w.syncAndCheck();
+    const id = `extras:${album(w).workId}`;
+    await w.check.fix([id]);
+    expect(await w.check.undoCorrection(id)).toBe(true);
+    expect(titles(w)).toHaveLength(6);
+    expect(w.check.state().corrections).toEqual([]);
+    expect(ids(w)).toEqual([id]);
+  });
+
+  it("never hides a copy that is better than its song", async () => {
+    const w = world();
+    w.set([cd([ipod("i1", "DKOJ", 283, 999), ipod("i2", "FOMO", 217), ipod("i3", "SSVD", 298)])]);
+    await w.syncAndCheck();
+    // left as they are, they are songs with no titles, to name from the release
+    expect(w.check.state().findings.map((f) => f.kind)).toEqual(["untitled"]);
+  });
+
+  it("guesses at nothing when an unnamed file has no song of its length", async () => {
+    const w = world();
+    w.set([cd([ipod("i1", "DKOJ", 283), ipod("i2", "ZWTI", 400)])]);
+    await w.syncAndCheck();
+    // left as they are, they are songs with no titles, to name from the release
+    expect(w.check.state().findings.map((f) => f.kind)).toEqual(["untitled"]);
+  });
+});
+
+// 2026-12-09: an iPod's songs that are the only copy -- DBUJ.mp3 titled "DBUJ", no number. Named
+// and numbered from the release's track list by length, as Shelf-side corrections.
+describe("songs with no titles", () => {
+  const ipod = (id: string, name: string, durationS: number): UpstreamTrack => ({
+    upstreamId: id, mbid: null, title: name, artist: "Jethro Tull", disc: 1, track: 0, durationS,
+    path: `Jethro Tull/Aqualung/${name}.mp3`, format: "mp3", samplerate: 44100, bitDepth: 16, bitRate: 160,
+  });
+  const lp = (): Up => gh("aq", "Jethro Tull", [ipod("a1", "GZQZ", 395), ipod("a2", "ABCD", 245)], "Aqualung");
+  const release: ListEntry[] = [
+    { disc: 1, position: 1, title: "Aqualung", lengthS: 394 }, { disc: 1, position: 2, title: "Cross-Eyed Mary", lengthS: 246 },
+    { disc: 1, position: 3, title: "Cheap Day Return", lengthS: 81 },
+  ];
+  const byRelease = async (_a: unknown, ts: KindTrack[]) => {
+    const { placeByTrackList } = await import("./trackList.js");
+    const placed = placeByTrackList(ts, release);
+    return placed ? { placed } : { unsure: "the release's songs don't match ours" };
+  };
+  const album = (w: ReturnType<typeof world>) => live(w.store, "Jethro Tull")!;
+  const songs = (w: ReturnType<typeof world>) => w.store.listTracks(album(w).workId).map((t) => `${t.track} ${t.title}`);
+
+  it("lists the album as songs with no titles, not as songs with no number", async () => {
+    const w = world();
+    w.set([lp()]);
+    await w.syncAndCheck();
+    expect(w.check.state().findings).toEqual([expect.objectContaining({
+      id: `untitled:${album(w).workId}`, kind: "untitled", fixLabel: "Name them", subject: "Jethro Tull – Aqualung",
+    })]);
+    expect(w.check.state().findings[0]!.detail).toContain("2 of 2 songs have no titles");
+  });
+
+  it("Name them sets each song's title and number from the release, on Shelf's side; Undo takes them back", async () => {
+    const w = world(undefined, { place: byRelease });
+    w.set([lp()]);
+    await w.syncAndCheck();
+    const id = `untitled:${album(w).workId}`;
+    await w.check.fix([id]);
+    expect(songs(w)).toEqual(["1 Aqualung", "2 Cross-Eyed Mary"]);
+    expect(ids(w)).toEqual([]);
+    expect(w.check.state().corrections).toEqual([expect.objectContaining({ kind: "untitled", detail: "Titles set on 2 songs" })]);
+    expect(await w.check.undoCorrection(id)).toBe(true);
+    expect(songs(w).sort()).toEqual(["0 ABCD", "0 GZQZ"]);
+  });
+
+  it("no release it is sure of: says so, and names nothing", async () => {
+    const w = world();
+    w.set([lp()]);
+    await w.syncAndCheck();
+    await w.check.fix([`untitled:${album(w).workId}`]);
+    expect(w.check.state().findings[0]!.unsure).toMatch(/Couldn't be sure/);
+    expect(songs(w).sort()).toEqual(["0 ABCD", "0 GZQZ"]);
   });
 });

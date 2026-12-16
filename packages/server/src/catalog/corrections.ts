@@ -1,7 +1,7 @@
 import type { Database } from "../db/index.js";
 import type { UpstreamAlbum, UpstreamTrack } from "../library/types.js";
 
-export type Field = "artist" | "albumArtist" | "disc" | "track";
+export type Field = "artist" | "albumArtist" | "disc" | "track" | "title";
 
 /**
  * One of the Shelf's own corrections to what the music index says about a file. The Shelf can
@@ -65,6 +65,7 @@ export function createCorrections(db: Database) {
         if (c.field === "artist") next.artist = c.value;
         else if (c.field === "disc") next.disc = Number(c.value);
         else if (c.field === "track") next.track = Number(c.value);
+        else if (c.field === "title") next.title = c.value;
         else albumArtist = c.value;
       }
       albumArtists.push(albumArtist);

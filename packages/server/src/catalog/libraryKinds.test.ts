@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discsFromFiles, discsNotNumbered, impossibleNumbers, numbersFromFiles, oneSinger, songsNotNumbered, wrongArtists, type KindTrack } from "./libraryKinds.js";
+import { discsFromFiles, discsNotNumbered, extraCopies, impossibleNumbers, numbersFromFiles, oneSinger, songsNotNumbered, wrongArtists, type ExtraTrack, type KindTrack } from "./libraryKinds.js";
 
 let n = 0;
 const t = (artist: string, track = 1, o: Partial<KindTrack> = {}): KindTrack =>
@@ -111,4 +111,61 @@ describe("numbers from the files", () => {
     expect(numbersFromFiles([at("07 Seven.mp3", 0), at("07 Other.mp3", 0)])).toBeNull();
     expect(numbersFromFiles([at("03 Three.mp3", 0), at("x.mp3", 3, "already three")])).toBeNull();
   });
+});
+
+describe("extra copies of songs (Chinese Democracy, 2026-12-09)", () => {
+  // an iPod's copy: no title tag, so the title is its file name, and a lower bitrate
+  const named = (title: string, durationS: number, bitRate: number | null = 320): ExtraTrack =>
+    ({ ...t("Guns N' Roses"), title, path: `/music/GNR/CD/01 ${title}.mp3`, durationS, bitRate });
+  const unnamed = (name: string, durationS: number, bitRate: number | null = 250): ExtraTrack =>
+    ({ ...t("Guns N' Roses", 0), title: name, path: `/music/GNR/CD/${name}.mp3`, durationS, bitRate });
+
+  it("pairs each unnamed file with the named song of its length, and hides the unnamed one", () => {
+    const real = [named("Chinese Democracy", 282), named("Shackler's Revenge", 216)];
+    const ipod = [unnamed("DKOJ", 283), unnamed("FOMO", 217)];
+    const r = extraCopies([...real, ...ipod]);
+    expect(r.map((p) => [p.copy.title, p.keep.title])).toEqual([["DKOJ", "Chinese Democracy"], ["FOMO", "Shackler's Revenge"]]);
+  });
+
+  it("takes the closest length when two songs are near (ITAO is Prostitute, not Sorry)", () => {
+    const r = extraCopies([named("Sorry", 374), named("Prostitute", 375), unnamed("ITAO", 375), unnamed("VDPA", 374)]);
+    expect(Object.fromEntries(r.map((p) => [p.copy.title, p.keep.title]))).toEqual({ ITAO: "Prostitute", VDPA: "Sorry" });
+  });
+
+  it("finds exact copies (Herzeleid)", () =>
+    expect(extraCopies([named("Wollt ihr das Bett in Flammen sehen", 317, 192), unnamed("OBSX", 317, 192)])).toHaveLength(1));
+
+  it("guesses at nothing when any unnamed file has no partner (a mix of 227 songs)", () =>
+    expect(extraCopies([named("Hustle", 247), named("Ghetto Superstar", 267), unnamed("ZWTI", 248), unnamed("RRGS", 171)])).toEqual([]));
+
+  it("never hides the better copy", () =>
+    expect(extraCopies([named("Better", 298, 128), unnamed("SSVD", 298, 320)])).toEqual([]));
+
+  it("a bitrate not known on either side does not stop it", () =>
+    expect(extraCopies([named("Better", 298, null), unnamed("SSVD", 298, 250)])).toHaveLength(1));
+
+  it("more than a second apart is a different song", () =>
+    expect(extraCopies([named("Scraped", 210), unnamed("MOOC", 212)])).toEqual([]));
+
+  it("an album of only unnamed files has nothing to keep (Monty Python Sings)", () =>
+    expect(extraCopies([unnamed("ABCD", 120), unnamed("EFGH", 121)])).toEqual([]));
+
+  it("a song really called its file name is named, not an extra (\"Sorry.mp3\" titled Sorry, twice)", () => {
+    const a = { ...named("Sorry", 374), path: "/music/a/Sorry.mp3" };
+    const b = { ...named("Sorry", 374), path: "/music/b/Sorry.flac" };
+    // both titled by their file names: neither is a better-named song to keep
+    expect(extraCopies([a, b])).toEqual([]);
+  });
+
+  it("a file named after its own song is named: Back In The USSR.mp3 is not a copy of Because (Abbey Road, 2026-12-09)", () => {
+    const ussr = { ...named("Back In The USSR", 165), path: "/music/Beatles/Abbey Road/Back In The USSR.mp3" };
+    expect(extraCopies([named("Because", 165), ussr])).toEqual([]);
+  });
+
+  it("an iPod name inside a longer file name is not an iPod file (\"04-15 DJ Ranking - REZF\")", () => {
+    const odd = { ...unnamed("04-15 DJ Ranking - REZF", 196), path: "/music/Adeva/04-15 DJ Ranking - REZF.mp3" };
+    expect(extraCopies([named("Let's Get Ready To Rumble", 196), odd])).toEqual([]);
+  });
+
+  it("nothing unnamed, nothing found", () => expect(extraCopies([named("Madagascar", 337), named("This I Love", 334)])).toEqual([]));
 });

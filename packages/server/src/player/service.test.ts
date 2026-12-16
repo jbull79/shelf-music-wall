@@ -986,3 +986,89 @@ describe("where the playing queue came from", () => {
     expect(svc.getState().source).toBe("favourites");
   });
 });
+
+// The owner, 2026-12-16: in Sunday music (20 albums) tapping the fourth row, Crossroads, played the
+// fourth song of the first album: the row's number was used as a song's.
+describe("playing a playlist from one of its rows", () => {
+  /** [In Rainbows (3 songs), Solo, Other (2 songs)], started from row `at`. */
+  function mixed(opts: { rand?: () => number } = {}) {
+    const store = createCatalogStore(db);
+    for (const [id, titles] of [["solo", ["Solo"]], ["other", ["Other 1", "Other 2"]]] as const) {
+      store.upsertAlbum({ workId: `h1:${id}`, albumArtist: "X", title: id, year: 2000, trackCount: titles.length, durationS: 100,
+        upstreamId: `u-${id}`, artHash: null, sourceId: 1, missingSince: null });
+      titles.forEach((title, i) => store.upsertTrack({ workId: `h1:${id}${i}`, albumWorkId: `h1:${id}`, title, artist: "X",
+        disc: 1, track: i + 1, durationS: 50, upstreamId: `s-${id}${i}`, missingSince: null }));
+    }
+    const playlists = createPlaylists(db);
+    const id = playlists.create("Mixed").id;
+    playlists.addItems(id, [
+      { workId: "h1:alb", kind: "album" }, { workId: "h1:solo0", kind: "track" }, { workId: "h1:other", kind: "album" },
+    ]);
+    return { id, ...build(vi.fn(), opts) };
+  }
+
+  it("an album's row starts that album's first song, with the whole list around it", () => {
+    const { svc, id } = mixed();
+    svc.playPlaylist(id, 2);
+    expect(svc.getState().current!.title).toBe("Other 1");
+    expect(svc.getState().queue.map((q) => q.title)).toEqual(["Nude", "Reckoner", "Videotape", "Solo", "Other 1", "Other 2"]);
+  });
+
+  it("a song's row after an album starts that song; the first row the first", () => {
+    const { svc, id } = mixed();
+    svc.playPlaylist(id, 1);
+    expect(svc.getState().current!.title).toBe("Solo");
+    svc.playPlaylist(id, 0);
+    expect(svc.getState().current!.title).toBe("Nude");
+  });
+
+  it("with shuffle on, the row asked for still plays first", () => {
+    const { svc, id } = mixed({ rand: () => 0 });
+    svc.setShuffle(true);
+    svc.playPlaylist(id, 2);
+    expect(svc.getState().current!.title).toBe("Other 1");
+    expect(svc.getState().queue).toHaveLength(6);
+  });
+
+  it("a row past the end plays the last song, shuffled or not", () => {
+    const { svc, id } = mixed({ rand: () => 0 });
+    svc.playPlaylist(id, 99);
+    expect(svc.getState().current!.title).toBe("Other 2");
+    svc.setShuffle(true);
+    svc.playPlaylist(id, 99);
+    expect(svc.getState().current!.title).toBe("Other 2");
+  });
+
+  it("a song inside an album's row starts that song, the album and list carrying on", () => {
+    const { svc, id } = mixed();
+    svc.playPlaylist(id, 2, "h1:other1");
+    expect(svc.getState().current!.title).toBe("Other 2");
+    svc.playPlaylist(id, 0, "h1:tr1");
+    expect(svc.getState().current!.title).toBe("Reckoner");
+    expect(svc.getState().queue.slice(svc.getState().index).map((q) => q.title)).toEqual(["Reckoner", "Videotape", "Solo", "Other 1", "Other 2"]);
+  });
+
+  it("a song no longer on that album starts the album's first", () => {
+    const { svc, id } = mixed();
+    svc.playPlaylist(id, 2, "h1:gone");
+    expect(svc.getState().current!.title).toBe("Other 1");
+  });
+
+  it("with shuffle on, the very first song asked for plays first; Play all starts anywhere", () => {
+    const { svc, id } = mixed({ rand: () => 0 });
+    svc.setShuffle(true);
+    svc.playPlaylist(id, 0, "h1:tr0");
+    expect(svc.getState().current!.title).toBe("Nude");
+    svc.playPlaylist(id);
+    expect(svc.getState().current!.title).not.toBe("Nude");
+  });
+
+  it("the song already playing, tapped, starts again", () => {
+    const { svc, id, commands } = mixed();
+    svc.playPlaylist(id, 0, "h1:tr1");
+    svc.reportPosition(40);
+    commands.length = 0;
+    svc.playPlaylist(id, 0, "h1:tr1");
+    expect(commands[0]).toMatchObject({ type: "load", positionS: 0 });
+  });
+});

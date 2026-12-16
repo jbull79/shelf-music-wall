@@ -137,12 +137,12 @@ describe("catalog store", () => {
       workId: "h1:trackfields", albumWorkId: album.workId, title: "Nude", artist: "Radiohead",
       disc: 1, track: 1, durationS: 200, upstreamId: "s1", missingSince: null,
       mbid: "rt-def-456", path: "/music/Radiohead/In Rainbows/01 Nude.flac",
-      format: "flac", samplerate: 44100, bitDepth: 16, sourceId: 1,
+      format: "flac", samplerate: 44100, bitDepth: 16, bitRate: 1411, sourceId: 1,
     });
     const track = s.listTracks(album.workId).find((t) => t.workId === "h1:trackfields")!;
     expect(track).toMatchObject({
       mbid: "rt-def-456", path: "/music/Radiohead/In Rainbows/01 Nude.flac",
-      format: "flac", samplerate: 44100, bitDepth: 16, sourceId: 1,
+      format: "flac", samplerate: 44100, bitDepth: 16, bitRate: 1411, sourceId: 1,
     });
   });
 
@@ -157,7 +157,7 @@ describe("catalog store", () => {
     });
     const track = s.listTracks(album.workId).find((t) => t.workId === "h1:trackdefaults")!;
     expect(track).toMatchObject({
-      mbid: null, path: null, format: null, samplerate: null, bitDepth: null, sourceId: null,
+      mbid: null, path: null, format: null, samplerate: null, bitDepth: null, bitRate: null, sourceId: null,
     });
   });
 

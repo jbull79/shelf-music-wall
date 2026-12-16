@@ -371,3 +371,76 @@ release's song count agreed, and a count is how the lookup is sure.
 Result on shelf: Queen, Springsteen and Dylan found their own covers. *Various Artists – Greatest
 Hits* (songs numbered 0, 2, 14 and 15) is still not sure, and is one to Leave.
 
+
+## 2026-12-09: extra copies of songs
+
+**What the owner saw:** Guns N' Roses' *Chinese Democracy* had "dodgy tracks". It held 28 songs
+instead of 14: the real ones (`01 Chinese Democracy.mp3` ..., tagged, 320 kbps) and the same 14
+again as an iPod's files (`DBUJ.mp3`, `DKOJ.mp3` ...). Those have no title or number in their
+tags, so they showed by their file names, and they are lower quality (about 250 kbps). The check
+listed the album only as "songs not numbered ... couldn't be sure", which named the wrong problem.
+The older **Duplicate copies** kind finds one file held twice in Shelf's own rows. It cannot see
+two different files of one song.
+
+Navidrome lists iPod files on 33 albums (349 files), but most are already gone from the NAS and
+flagged missing. On 2026-12-09 only *Chinese Democracy* (14) and Neil Diamond's *Home Before Dark*
+(1) still held a copy beside its song. The two kinds:
+- **Copies of songs already there**, which this kind finds and hides. The whole album is
+  affected on *Chinese Democracy*, Rammstein's *Herzeleid*, both System Of A Down albums,
+  Goldfrapp's *Black Cherry*, Holst's *The Planets* and others. Most copies are identical
+  (0.00 s apart); *Chinese Democracy*'s are a re-encode, 0.3 to 0.5 s apart.
+- **The only copy, untitled.** Examples: Monty Python *Sings*, four Jethro Tull albums, SRV
+  *Unplugged*, Bon Jovi *Have A Nice Day*. Not this kind: there is nothing to keep. Naming them
+  from the release is still to do.
+
+**How the check finds one** (`libraryKinds.ts` `extraCopies`). On one album, a file is
+an **iPod copy** when its file name is four capitals (`DBUJ.mp3`) and its title is that name: no
+title tag. Only that shape: many real files are named after their songs (`Back In The USSR.mp3`),
+and a first try that took those for copies paired *Abbey Road*'s songs with each other by length. Each iPod copy pairs, one to one, with the named
+song closest to it in length, within 1 s (lengths come in whole seconds). They are **Extra copies
+of songs** only when every iPod copy pairs and none is better (a higher bitrate) than its
+song. Otherwise nothing is listed. A big mix has songs of every length: *Mix of all sorts* (227
+songs) pairs 20 of its 24 by chance, and a guess there would hide music. The album's other kinds
+are judged without the extras, so *Chinese Democracy* is not also "songs not numbered".
+
+**The fix, "Hide the extra copies":** each copy is hidden on Shelf's side (`hidden_at`), and the
+files stay. A star, a playlist entry, the queue or the history on a copy moves to its song first.
+A sync never un-hides. It is listed under **Shelf's own corrections** with Undo, which brings the
+copies back. Whatever moved stays on the better copy. Bitrates come from the library from this
+release on (`tracks.bit_rate`, migration 039).
+
+## 2026-12-09: songs with no titles (an iPod's only copy)
+
+**What it is:** the other half of the iPod files. About 160 songs are the *only* copy, as
+`GZQZ.mp3` titled "GZQZ" with no number. Examples: four Jethro Tull albums, Monty Python
+*Sings*, Bon Jovi *Have A Nice Day*, Kraftwerk *Autobahn*. They were listed only as "songs not
+numbered".
+
+**Duplicates elsewhere first:** an iPod copy could match the real song on another album. Every
+iPod file was paired with the same artist's songs within 2 s anywhere in the library (277
+pairs). Each pair was then compared by its audio: a loudness envelope over 60 s, correlated over
+±3 s. Calibration: true duplicates scored 0.99, different songs 0.66 or less. Three were the same
+recording. *Mix of all sorts*' `WEKK.mp3` (128k) copied its own *Don't stop believin* (129k), and
+went to the NAS's `#recycle`. Two copy a song on another album (*Have A Nice Day* on *Greatest
+Hits*, *Aqualung* on *Odds & Ends*), so both were kept: each album keeps its own song.
+
+**How the check finds one:** an album with iPod files (`libraryKinds.ts` `isIpodCopy`: a
+four-capital file name, titled by it) is listed as **Songs with no titles**. Those songs are left
+out of "songs not numbered".
+
+**The fix, "Name them":** the album is looked up on MusicBrainz, and each release it is sure of
+is tried in turn, best first, up to 5. Editions differ: *Autobahn*'s 22-minute side, a remaster's
+bonus songs. Named songs take their release songs by title. The iPod's songs are matched to the
+rest all together, by length (`trackList.ts` `matchByLength`): the cheapest match in length order,
+each within 3 s. They are named only if no swap of two songs, and no move to a release song left
+over, comes within 2 s of as good. Titles, numbers and discs are kept as Shelf-side corrections
+(a new `title` field, migration 040), with Undo.
+
+Dry run against MusicBrainz on 2026-12-09: named *Aqualung* (11), *Heavy Horses* (9),
+*Stormwatch* (9) and *J-Tull Dot Com* (1), each in its release's order. Not sure, and left listed:
+- *Have A Nice Day*: two songs of one length could swap.
+- *Living in the Past*, *Autobahn*, *Monty Python Sings*: no edition fits.
+- The compilations (*Now 74*, *Mix of all sorts*): no release.
+
+A first try matched song by song and refused *Heavy Horses*: its 205 s and 206 s songs each sat
+near the release's 205 and 207.

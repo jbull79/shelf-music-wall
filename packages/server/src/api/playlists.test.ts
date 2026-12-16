@@ -148,6 +148,10 @@ describe("playlist API", () => {
           {
             position: 1, workId: "h1:alb", kind: "album", title: "A", artist: "R",
             albumWorkId: "h1:alb", artHash: null, trackCount: 1, durationS: 200, missing: false,
+            songs: [
+              { workId: "h1:tr0", title: "T", artist: "R", durationS: 200 },
+              { workId: "h1:tr1", title: "T2", artist: "R", durationS: 200 },
+            ],
           },
         ],
       });
@@ -243,5 +247,23 @@ describe("playlist API", () => {
       const res = await app.inject({ method: "PATCH", url: `/api/playlists/${id}`, payload: { name: "Driving" } });
       expect(res.statusCode).toBe(409);
     });
+  });
+
+  it("lists an album's songs under it, in play order, leaving out a missing one; none under a song", async () => {
+    const store = createCatalogStore(db);
+    store.upsertTrack({
+      workId: "h1:gone", albumWorkId: "h1:alb", title: "Gone", artist: "R", disc: 1, track: 3,
+      durationS: 9, upstreamId: "s3", missingSince: "2026-12-01",
+    });
+    const id = (await app.inject({ method: "POST", url: "/api/playlists", payload: { name: "Mix" } })).json().id;
+    for (const payload of [{ workId: "h1:alb", kind: "album" }, { workId: "h1:tr1", kind: "track" }]) {
+      await app.inject({ method: "POST", url: `/api/playlists/${id}/items`, payload });
+    }
+    const { items } = (await app.inject({ url: `/api/playlists/${id}` })).json();
+    expect(items[0].songs).toEqual([
+      { workId: "h1:tr0", title: "T", artist: "R", durationS: 200 },
+      { workId: "h1:tr1", title: "T2", artist: "R", durationS: 200 },
+    ]);
+    expect(items[1].songs).toBeUndefined();
   });
 });

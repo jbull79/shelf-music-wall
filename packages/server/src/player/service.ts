@@ -188,12 +188,12 @@ export function createPlayerService(deps: {
   let repeat: Repeat = storedRepeat === "all" || storedRepeat === "one" ? storedRepeat : "off";
   let unshuffled: QueueEntry[] | null = null;
 
-  /** A new queue, mixed when shuffle is on: from the song asked for, else from anywhere. */
-  function fresh(entries: QueueEntry[], startAt = 0): PlayerState {
+  /** A new queue, mixed when shuffle is on: from the song asked for (`startAt`), else from anywhere. */
+  function fresh(entries: QueueEntry[], startAt?: number): PlayerState {
     unshuffled = null;
     if (!shuffle || entries.length < 2) return replaceQueue(state, entries, startAt);
     unshuffled = entries;
-    const mixed = startAt > 0
+    const mixed = startAt !== undefined
       ? [entries[startAt]!, ...shuffled(entries.filter((_, i) => i !== startAt), rand)]
       : shuffled(entries, rand);
     return replaceQueue(state, mixed);
@@ -614,13 +614,23 @@ export function createPlayerService(deps: {
      * Album entries are expanded here rather than stored as tracks, which is what Task 11
      * decided and why: a playlist holding an album picks up tracks added to that album later,
      * where a snapshot of its tracks would not.
+     *
+     * `startAt` is the playlist row to start from, not a song: an album before it is many songs.
+     * `song` is the song tapped inside that row's album (else its first). No `startAt`: Play all.
      */
-    playPlaylist(playlistId: number, startAt = 0): boolean {
-      const entries = playlists.items(playlistId).flatMap((item) =>
-        item.kind === "album" ? entriesForAlbum(item.workId, "all") : entriesFor(item.workId, "track"));
+    playPlaylist(playlistId: number, startAt?: number, song?: string): boolean {
+      const entries: QueueEntry[] = [];
+      let first = 0; // the queue's index of that row's first song
+      for (const item of playlists.items(playlistId)) {
+        const songs = item.kind === "album" ? entriesForAlbum(item.workId, "all") : entriesFor(item.workId, "track");
+        if (item.position === startAt) first = entries.length + Math.max(songs.findIndex((e) => e.workId === song), 0);
+        entries.push(...songs);
+        if (startAt !== undefined && item.position < startAt) first = entries.length; // where the next row starts
+      }
       if (entries.length === 0) return false;
       source = `playlist:${playlistId}`;
-      commit(fresh(entries, startAt));
+      lastLoadedWorkId = null; // the song already playing, tapped, starts again rather than runs on
+      commit(fresh(entries, startAt === undefined ? undefined : Math.min(first, entries.length - 1)));
       return true;
     },
 

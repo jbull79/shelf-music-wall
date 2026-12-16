@@ -38,10 +38,12 @@ pub enum RowTap {
     Star,
     Add,
     Remove,
+    /// An album in a playlist: its songs shown under it, or put away.
+    Open,
 }
 
 /// What one row shows.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TrackRow {
     pub work_id: String,
     pub number: String,
@@ -52,7 +54,17 @@ pub struct TrackRow {
     pub missing: bool,
     /// A playlist's row: it has − too.
     pub removable: bool,
+    /// A second, smaller line under the title.
+    pub sub: Option<String>,
+    /// An album whose songs open under it (whether they are out now): it opens, it does not play.
+    pub group: Option<bool>,
+    /// A song under its album: set in from the left.
+    pub inner: bool,
 }
+
+/// How far a song under its album is set in.
+const INSET: f32 = 32.0;
+const SUB_SIZE: f32 = 14.0;
 
 /// Where each part of a row sits in `r`.
 pub struct Cols {
@@ -72,8 +84,9 @@ pub fn cols(r: Rect, row: &TrackRow) -> Cols {
         kinds.push(RowTap::Remove);
     }
     let icons_w = kinds.len() as f32 * (ICON + GAP);
-    let no = Rect { x: r.x, y: r.y + (r.h - NO_H) / 2.0, w: NO_W, h: NO_H };
-    let title_x = r.x + NO_W + GAP;
+    let x = if row.inner { r.x + INSET } else { r.x };
+    let no = Rect { x, y: r.y + (r.h - NO_H) / 2.0, w: NO_W, h: NO_H };
+    let title_x = x + NO_W + GAP;
     let dur_x = r.right() - icons_w - DUR_W;
     let line_h = (FONT * 1.2).round();
     let title = Rect { x: title_x, y: r.y + (r.h - line_h) / 2.0, w: dur_x - GAP - title_x, h: line_h };
@@ -94,6 +107,9 @@ pub fn row_alpha(row: &TrackRow) -> f32 {
 /// What a tap at (x, y) on the row in `r` is (`live`: it is the track the player is on).
 pub fn hit(r: Rect, row: &TrackRow, live: bool, x: f32, y: f32) -> Option<RowTap> {
     let c = cols(r, row);
+    if row.group.is_some() && r.contains(x, y) && x < c.dur.right() {
+        return Some(RowTap::Open);
+    }
     if c.no.contains(x, y) {
         return Some(if live { RowTap::Stop } else { RowTap::Play });
     }
@@ -155,6 +171,9 @@ pub struct RowList {
     pub found: Option<String>,
     /// Headings drawn above rows: (the row they head, the words), in row order.
     pub heads: Vec<(usize, String)>,
+    /// The row the player is on, where a song can be listed twice (a playlist): it alone is marked,
+    /// whatever `live` says.
+    pub live_at: Option<usize>,
 }
 
 impl RowList {
@@ -171,6 +190,14 @@ impl RowList {
     /// Row `i`'s top from the list's top: the rows and headings above it.
     fn y_of(&self, i: usize) -> f32 {
         i as f32 * self.pitch() + self.heads.iter().filter(|(h, _)| *h <= i).count() as f32 * HEAD_H
+    }
+    /// Whether row `i` is the one the player is on.
+    fn is_live(&self, i: usize, live: Option<&str>) -> bool {
+        self.live_at.map_or(live == Some(self.rows[i].work_id.as_str()), |at| at == i)
+    }
+    /// Row `i`'s top and foot, from the list's top.
+    pub fn span_at(&self, i: usize) -> (f32, f32) {
+        (self.y_of(i), self.y_of(i) + self.row_h)
     }
     fn rect(&self, i: usize) -> Rect {
         Rect { x: self.list.x, y: self.top + self.y_of(i), w: self.list.w, h: self.row_h }
@@ -201,7 +228,7 @@ impl RowList {
                 cx.element("disc-head", Rect { x: r.x, y: r.y - HEAD_H, w: r.w, h: HEAD_H }, words);
             }
             let row = &self.rows[i];
-            let on = live == Some(row.work_id.as_str());
+            let on = self.is_live(i, live);
             if self.found.as_deref() == Some(row.work_id.as_str()) {
                 let t = cx.now_ms - t0; // the open's rows' clock: a rebuilt view carries on
                 let a = found_alpha(t);
@@ -211,7 +238,7 @@ impl RowList {
                 self.moving |= t < FOUND_MS; // frames while it fades
             }
             self.moving |= draw(cx, r, row, on, cx.now_ms - t0);
-            cx.element_with("track-row", r, &row.title, json!({ "workId": row.work_id, "playing": on, "missing": row.missing, "alpha": row_alpha(row) }));
+            cx.element_with("track-row", r, &row.title, json!({ "workId": row.work_id, "playing": on, "missing": row.missing, "alpha": row_alpha(row), "open": row.group, "sub": row.sub, "inner": row.inner }));
             let c = cols(r, row);
             cx.element("track-play", c.no, "");
             for (ir, k) in c.icons {
@@ -247,7 +274,7 @@ impl RowList {
             r.y <= y && y < r.y + self.pitch()
         })?;
         let row = &self.rows[i];
-        hit(self.rect(i), row, live == Some(row.work_id.as_str()), x, y).map(|t| (i, t))
+        hit(self.rect(i), row, self.is_live(i, live), x, y).map(|t| (i, t))
     }
 }
 
@@ -258,7 +285,12 @@ pub fn draw(cx: &mut Ctx, r: Rect, row: &TrackRow, live: bool, t_ms: f64) -> boo
     let ink = if live { ui::ACCENT } else { ui::FG };
     let fade = |c: [f32; 4], k: f32| [c[0], c[1], c[2], c[3] * k * a];
     let c = cols(r, row);
-    if live {
+    if let Some(open) = row.group {
+        // a chevron: down while its songs are out, else pointing at them (drawn: the Pi's font has none)
+        let (x, y, d) = (c.no.x + c.no.w / 2.0, c.no.y + c.no.h / 2.0, 5.0);
+        let pts = if open { [[x - d * 1.4, y - d * 0.7], [x, y + d * 0.7], [x + d * 1.4, y - d * 0.7]] } else { [[x - d * 0.7, y - d * 1.4], [x + d * 0.7, y], [x - d * 0.7, y + d * 1.4]] };
+        ui::polyline(cx.scene, &pts, 2.5, fade(ink, 0.75));
+    } else if live {
         ui::centred(cx.scene, cx.text, cx.gpu.as_deref_mut(), "■", &ui::style(20.0, 400, fade(ui::ACCENT, 1.0)), c.no.x + c.no.w / 2.0, c.no.y + c.no.h / 2.0);
     } else {
         ui::centred(cx.scene, cx.text, cx.gpu.as_deref_mut(), &row.number, &ui::style(FONT, 400, fade(ink, 0.4)), c.no.x + c.no.w / 2.0, c.no.y + c.no.h / 2.0);
@@ -269,7 +301,14 @@ pub fn draw(cx: &mut Ctx, r: Rect, row: &TrackRow, live: bool, t_ms: f64) -> boo
     let dx = m.map_or(0.0, |m| m.offset(t_ms));
     let was = cx.scene.clip_now();
     cx.scene.clip_within(Rect { x: c.title.x, y: r.y, w: c.title.w, h: r.h });
-    cx.line(&row.title, &st, c.title.x + dx, c.title.y);
+    let sub_h = (SUB_SIZE * 1.2).round() + 2.0;
+    let ty = if row.sub.is_some() { c.title.y - sub_h / 2.0 } else { c.title.y };
+    cx.line(&row.title, &st, c.title.x + dx, ty);
+    if let Some(sub) = &row.sub {
+        let ss = ui::style(SUB_SIZE, 400, fade(ink, 0.55));
+        let sub = ui::fit(cx.text, sub, &ss, c.title.w);
+        cx.line(&sub, &ss, c.title.x, ty + c.title.h + 2.0);
+    }
     cx.scene.restore_clip(was);
     let dur = crate::format::mmss(row.duration_s);
     let dst = ui::style(FONT, 400, fade(ink, 0.38));
@@ -296,7 +335,7 @@ mod tests {
     use crate::geom::Rect;
 
     fn row(title: &str) -> TrackRow {
-        TrackRow { work_id: "h1:t".into(), number: "1".into(), title: title.into(), duration_s: 165.0, starred: Some(false), missing: false, removable: false }
+        TrackRow { work_id: "h1:t".into(), number: "1".into(), title: title.into(), duration_s: 165.0, starred: Some(false), missing: false, removable: false, ..TrackRow::default() }
     }
 
     #[test]

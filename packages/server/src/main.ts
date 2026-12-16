@@ -8,6 +8,7 @@ import { createITunesProvider } from "./artprovider/itunes.js";
 import { createMusicBrainzProvider } from "./artprovider/musicbrainz.js";
 import { createAlbumMerges } from "./catalog/albumMerges.js";
 import { createCorrections } from "./catalog/corrections.js";
+import { watchShelves } from "./catalog/shelfSignature.js";
 import { memberSet } from "./catalog/albumMembers.js";
 import { createLibraryCheck } from "./catalog/libraryCheck.js";
 import { trustedAlbums } from "./catalog/trust.js";
@@ -127,9 +128,13 @@ const playlistWalkDue = createPlaylistWalkGate();
 let playlistWalking = false;
 let playlistFilesSeen = new Map<string, { mtimeMs: number; hash: string }>();
 const corrections = createCorrections(db);
+// A sync that changes the albums tells the walls, which fetch their shelves again: otherwise a wall
+// keeps an album's old id and search (which asks the server) finds one it cannot go to (2026-12-11).
+const shelvesChanged = watchShelves(db, () => hub?.broadcastChanged());
 const catalog = createCatalogCycle({
   store, library, sources, merges, corrections, albumMembers: () => memberSet(db), relink, artCache, artWork, musicPath: config.musicPath, sourceProbe,
   afterSync: (result, connectedSourceIds) => {
+    shelvesChanged();
     libraryCheck?.run({ seenTracks: result.seenTracks, connectedSourceIds, ...(result.strays ? { strays: result.strays } : {}) });
     // Playlist files (spec 2026-10-24): the shares this sync read are walked for them, read-only,
     // and each new or changed one sorted; the next check lists what was found. Not under the

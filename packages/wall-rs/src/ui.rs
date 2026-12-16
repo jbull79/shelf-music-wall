@@ -77,6 +77,21 @@ pub fn width(text: &mut Text, s: &str, st: &Style) -> f32 {
     text.layout(s, st, None).width
 }
 
+/// `s`, cut short with "…" if it is wider than `max_w`.
+pub fn fit(text: &mut Text, s: &str, st: &Style, max_w: f32) -> String {
+    if width(text, s, st) <= max_w {
+        return s.to_string();
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let cut = |n: usize| format!("{}…", chars[..n].iter().collect::<String>().trim_end());
+    let (mut lo, mut hi) = (0, chars.len()); // the longest cut that fits is lo..hi
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        if width(text, &cut(mid), st) <= max_w { lo = mid } else { hi = mid }
+    }
+    cut(lo)
+}
+
 /// A line with its top-left at (x, y).
 pub fn line(scene: &mut Scene, text: &mut Text, gpu: Option<&mut Gpu>, s: &str, st: &Style, x: f32, y: f32) {
     let l = text.layout(s, st, None);

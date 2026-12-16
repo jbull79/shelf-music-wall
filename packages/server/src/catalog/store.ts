@@ -66,6 +66,8 @@ export interface CatalogTrack {
   format?: string | null;
   samplerate?: number | null;
   bitDepth?: number | null;
+  /** kbps, from the library: which of two copies of a song is the better. */
+  bitRate?: number | null;
   sourceId?: number | null;
 }
 
@@ -85,7 +87,7 @@ interface TrackRow {
   disc_no: number; track_no: number; duration_s: number; upstream_id: string | null;
   missing_since: string | null; hidden_at: string | null;
   mbid: string | null; path: string | null; format: string | null;
-  samplerate: number | null; bit_depth: number | null; source_id: number | null;
+  samplerate: number | null; bit_depth: number | null; bit_rate: number | null; source_id: number | null;
 }
 
 const toAlbum = (r: AlbumRow): CatalogAlbum => ({
@@ -105,7 +107,7 @@ const toTrack = (r: TrackRow): CatalogTrack => ({
   disc: r.disc_no, track: r.track_no, durationS: r.duration_s,
   upstreamId: r.upstream_id, missingSince: r.missing_since, hiddenAt: r.hidden_at,
   mbid: r.mbid, path: r.path, format: r.format,
-  samplerate: r.samplerate, bitDepth: r.bit_depth, sourceId: r.source_id,
+  samplerate: r.samplerate, bitDepth: r.bit_depth, bitRate: r.bit_rate, sourceId: r.source_id,
 });
 
 /** A track row joined to its album's title and art hash -- the shape every song list selects. */
@@ -141,17 +143,17 @@ export function createCatalogStore(db: Database) {
   const insTrack = db.prepare(`
     INSERT INTO tracks (work_id, album_work_id, title, artist, disc_no, track_no,
                         duration_s, upstream_id, missing_since,
-                        mbid, path, format, samplerate, bit_depth, source_id)
+                        mbid, path, format, samplerate, bit_depth, bit_rate, source_id)
     VALUES (@workId, @albumWorkId, @title, @artist, @disc, @track,
             @durationS, @upstreamId, @missingSince,
-            @mbid, @path, @format, @samplerate, @bitDepth, @sourceId)
+            @mbid, @path, @format, @samplerate, @bitDepth, @bitRate, @sourceId)
     ON CONFLICT(work_id) DO UPDATE SET
       album_work_id = excluded.album_work_id, title = excluded.title,
       artist = excluded.artist, disc_no = excluded.disc_no, track_no = excluded.track_no,
       duration_s = excluded.duration_s, upstream_id = excluded.upstream_id,
       missing_since = excluded.missing_since,
       mbid = excluded.mbid, path = excluded.path, format = excluded.format,
-      samplerate = excluded.samplerate, bit_depth = excluded.bit_depth,
+      samplerate = excluded.samplerate, bit_depth = excluded.bit_depth, bit_rate = excluded.bit_rate,
       source_id = excluded.source_id`);
 
   // Static SQL, prepared once per store rather than on every call.
@@ -183,7 +185,7 @@ export function createCatalogStore(db: Database) {
   });
   const trackParams = (t: UpsertTrack) => ({
     ...t, mbid: t.mbid ?? null, path: t.path ?? null, format: t.format ?? null,
-    samplerate: t.samplerate ?? null, bitDepth: t.bitDepth ?? null, sourceId: t.sourceId ?? null,
+    samplerate: t.samplerate ?? null, bitDepth: t.bitDepth ?? null, bitRate: t.bitRate ?? null, sourceId: t.sourceId ?? null,
   });
 
   const upsertAlbumWithTracksTx = db.transaction((a: UpsertAlbum, tracks: readonly UpsertTrack[]) => {

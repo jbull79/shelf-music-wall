@@ -6,7 +6,11 @@ import { normaliseTitle } from "./workId.js";
  * his faults and leave alone what is right (classical albums naming the composer, compilations a
  * merge rule built, a band's leader on the band's album).
  */
-export interface KindTrack { upstreamId: string; title: string; artist: string; disc: number; track: number; path: string | null }
+export interface KindTrack {
+  upstreamId: string; title: string; artist: string; disc: number; track: number; path: string | null;
+  /** Whole seconds: an iPod's untitled song is named by it (trackList.ts). */
+  durationS?: number;
+}
 
 export const VARIOUS = "Various Artists";
 
@@ -142,4 +146,52 @@ export function numbersFromFiles(tracks: readonly KindTrack[]): Map<string, numb
     out.set(t.upstreamId, n);
   }
   return out;
+}
+
+/** A song with what tells two copies of it apart: its length and its bitrate (kbps, null unknown). */
+export interface ExtraTrack extends KindTrack { durationS: number; bitRate: number | null }
+/** An extra copy of a song, and the song on the album it copies. */
+export interface ExtraPair<T extends ExtraTrack = ExtraTrack> { copy: T; keep: T }
+
+/** Two copies of one song differ in length by this much at most: a re-encode is a fraction of a
+ *  second out (Chinese Democracy, 0.3-0.5 s), and lengths come in whole seconds. */
+const SAME_LENGTH_S = 1;
+
+/**
+ * An iPod's copy with no title of its own: an iPod names its files four capitals (DBUJ.mp3), and
+ * the library, finding no title tag, names the song after the file. Only that shape: plenty of
+ * real files are named after their songs (Back In The USSR.mp3), and taking those for copies
+ * paired Abbey Road's songs with each other by length (dry run over the shelf, 2026-12-09).
+ */
+export function isIpodCopy(t: KindTrack): boolean {
+  if (!t.path) return false;
+  const stem = parts(t.path).file.replace(/\.[^.]+$/, "");
+  return /^[A-Z]{4}$/.test(stem) && t.title.trim() === stem;
+}
+
+/**
+ * Extra copies of an album's songs (2026-12-09: Chinese Democracy held its 14 songs twice, the
+ * second time as an iPod's DBUJ.mp3, DKOJ.mp3 ... with no titles). Each iPod file pairs with
+ * the named song closest to it in length, one to one, within a second. Only when every unnamed
+ * file pairs, and none is the better copy, are they extras: a big mix has songs of every length,
+ * and a guess there would hide music (Mix of all sorts paired 20 of its 24 by chance).
+ */
+export function extraCopies<T extends ExtraTrack>(tracks: readonly T[]): ExtraPair<T>[] {
+  const copies = tracks.filter(isIpodCopy);
+  const keeps = tracks.filter((t) => !isIpodCopy(t));
+  if (copies.length === 0 || keeps.length === 0) return [];
+  const near = copies.flatMap((c, i) => keeps.map((k, j) => ({ gap: Math.abs(c.durationS - k.durationS), i, j })))
+    .filter((p) => p.gap <= SAME_LENGTH_S)
+    .sort((a, b) => a.gap - b.gap || a.i - b.i || a.j - b.j);
+  const paired = new Map<number, number>();
+  const taken = new Set<number>();
+  for (const { i, j } of near) {
+    if (paired.has(i) || taken.has(j)) continue;
+    paired.set(i, j);
+    taken.add(j);
+  }
+  if (paired.size !== copies.length) return [];
+  const out = copies.map((copy, i) => ({ copy, keep: keeps[paired.get(i)!]! }));
+  const better = (p: ExtraPair<T>): boolean => p.copy.bitRate !== null && p.keep.bitRate !== null && p.copy.bitRate > p.keep.bitRate;
+  return out.some(better) ? [] : out;
 }
